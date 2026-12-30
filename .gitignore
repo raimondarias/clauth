@@ -15,9 +15,9 @@ dist-ssr/
 *.local
 .eslintcache
 
-# Tauri / mobile generated native projects (regenerated per-machine with SDKs)
-src-tauri/gen/android/app/build/
-src-tauri/gen/apple/build/
+# Tauri / mobile generated projects + schemas (regenerated per-machine)
+src-tauri/gen/
+src-tauri/icons/icon-1024.png
 
 # Secrets — never commit
 .env
