@@ -1,0 +1,51 @@
+# Clauth — project guidance
+
+Encrypted password manager + TOTP authenticator. Rust core, Tauri 2
+shell, Vue 3 frontend. Desktop (Win/macOS/Linux) and mobile
+(Android/iOS) from one codebase. All UI text, code, docs and commits
+are in **English**.
+
+## Layout
+
+- `crates/clauth-core/` — pure Rust: Argon2id KDF, XChaCha20-Poly1305
+  envelope, vault model, TOTP, generator. **No platform/OS code here.**
+- `src-tauri/` — Tauri commands + app state only. Same `lib.rs` for
+  desktop and mobile (`mobile_entry_point`).
+- `src/` — Vue 3 + TS + Tailwind. `stores/vault.ts` is the single
+  backend-branching point (Tauri vs. browser demo).
+- `docs/` — ARCHITECTURE.md (map), MOBILE.md (Android/iOS builds),
+  SYNC.md (cloud plan). `SECURITY.md` is the crypto contract.
+
+## Non-negotiable invariants
+
+1. Vault file = ciphertext only (proven by
+   `crates/clauth-core/tests/vault_e2e.rs`). Never persist plaintext.
+2. List payloads to the WebView are **redacted**; secrets cross only via
+   `vault_reveal` / `totp_now`.
+3. Wrong password ≡ corrupted file error (no oracle).
+4. Saves are atomic (temp + rename); revision is monotonic and bound
+   into payload AAD (rollback fails loudly).
+5. Key material lives in `Zeroizing` buffers; lock/drop wipes it.
+6. Empty/absent secret field on save = "preserve stored secret"
+   (merge in Rust). Explicit clear must be a deliberate, tested path.
+7. Browser demo mode (`npm run dev`) is preview-only sample data —
+   never present it as secure storage.
+
+## Commands
+
+```bash
+cargo test -p clauth-core     # 27 unit + 2 e2e tests (RFC vectors included)
+cargo clippy -p clauth-core --all-targets
+npm run typecheck && npm run build
+npm run tauri:dev             # desktop app
+npm run tauri:android:dev     # needs JDK + Android SDK (docs/MOBILE.md)
+```
+
+Rust ≥ 1.92, Node ≥ 20. Tauri prerequisites per platform:
+<https://v2.tauri.app/start/prerequisites/>.
+
+## Roadmap order
+
+Biometric unlock (keystore-wrapped DEK) → Drive/iCloud sync
+(`docs/SYNC.md`) → QR enrollment → importers (Proton Pass, Google
+Authenticator) → browser extensions/autofill.

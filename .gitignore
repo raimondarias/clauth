@@ -1,0 +1,33 @@
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Rust
+target/
+**/*.rs.bk
+
+# Node / Vue
+node_modules/
+dist/
+dist-ssr/
+*.local
+.eslintcache
+
+# Tauri / mobile generated native projects (regenerated per-machine with SDKs)
+src-tauri/gen/android/app/build/
+src-tauri/gen/apple/build/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.clauth
+*.clauth.enc
+recovery-code*.txt
+*recovery*.txt
+keyfile*
+
+# Local vault data used during development
+.clauth-dev/

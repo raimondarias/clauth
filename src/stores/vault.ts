@@ -1,0 +1,358 @@
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import {
+  isTauri,
+  tauriCreate,
+  tauriExportBackup,
+  tauriGeneratePassphrase,
+  tauriGeneratePassword,
+  tauriGetItems,
+  tauriImportBackup,
+  tauriLock,
+  tauriParseOtpauth,
+  tauriReveal,
+  tauriSaveItems,
+  tauriSetPassword,
+  tauriStatus,
+  tauriTotpNow,
+  tauriUnlock,
+  tauriUnlockRecovery,
+} from "@/lib/api";
+import { seedDemoItems } from "@/lib/demo";
+import { generatePassphraseLocal, generatePasswordLocal, estimateEntropyBits } from "@/lib/generator";
+import { parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
+import { toast } from "@/lib/toast";
+import type {
+  ItemKind,
+  PasswordOptions,
+  RevealResult,
+  TotpConfig,
+  TotpNow,
+  VaultItem,
+} from "@/lib/types";
+
+export function newId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function errMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
+export const useVaultStore = defineStore("vault", () => {
+  const mode = isTauri ? "tauri" : "demo";
+  const exists = ref(false);
+  const unlocked = ref(false);
+  const needsNewPassword = ref(false);
+  const revision = ref<number | null>(null);
+  const items = ref<VaultItem[]>([]);
+  const loading = ref(true);
+  const busy = ref(false);
+  /** Set right after creation; shown once by the recovery modal. */
+  const recoveryCode = ref<string | null>(null);
+
+  async function refreshStatus() {
+    if (mode === "tauri") {
+      const s = await tauriStatus();
+      exists.value = s.exists;
+      unlocked.value = s.unlocked;
+      needsNewPassword.value = s.needsNewPassword;
+      revision.value = s.revision;
+    }
+    loading.value = false;
+  }
+
+  async function loadItems() {
+    if (mode === "tauri") {
+      items.value = await tauriGetItems();
+    }
+  }
+
+  async function persist() {
+    if (mode === "tauri") {
+      revision.value = await tauriSaveItems(items.value);
+    }
+  }
+
+  async function createVault(password: string) {
+    busy.value = true;
+    try {
+      if (mode === "tauri") {
+        recoveryCode.value = await tauriCreate(password);
+        exists.value = true;
+        unlocked.value = true;
+        items.value = [];
+        revision.value = 1;
+      } else {
+        exists.value = true;
+        unlocked.value = true;
+        items.value = seedDemoItems();
+        recoveryCode.value =
+          "DEMO1-DEMO2-DEMO3-DEMO4-DEMO5-DEMO6-DEMO7-DEMO8-DEMO9-DEMO0-DEMOA-DEMOB";
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function unlock(password: string) {
+    busy.value = true;
+    try {
+      if (mode === "tauri") {
+        await tauriUnlock(password);
+        unlocked.value = true;
+        needsNewPassword.value = false;
+        await loadItems();
+        await refreshStatus();
+      } else {
+        // Demo mode: any non-empty password opens the sample vault.
+        if (!password) throw new Error("Enter your master password");
+        unlocked.value = true;
+        exists.value = true;
+        if (items.value.length === 0) items.value = seedDemoItems();
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function unlockWithRecovery(code: string) {
+    busy.value = true;
+    try {
+      if (mode === "tauri") {
+        await tauriUnlockRecovery(code);
+        unlocked.value = true;
+        needsNewPassword.value = true;
+        await loadItems();
+      } else {
+        if (!code.trim()) throw new Error("Enter your recovery code");
+        unlocked.value = true;
+        exists.value = true;
+        needsNewPassword.value = true;
+        if (items.value.length === 0) items.value = seedDemoItems();
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function setNewPassword(password: string) {
+    busy.value = true;
+    try {
+      if (mode === "tauri") {
+        await tauriSetPassword(password);
+        needsNewPassword.value = false;
+        await refreshStatus();
+        await loadItems();
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function lock() {
+    if (mode === "tauri") {
+      try {
+        await tauriLock();
+      } catch {
+        /* already locked */
+      }
+    }
+    unlocked.value = false;
+    needsNewPassword.value = false;
+    items.value = [];
+    revision.value = null;
+  }
+
+  function upsert(item: VaultItem) {
+    const index = items.value.findIndex((i) => i.id === item.id);
+    const stamped = { ...item, updatedAt: nowSeconds() };
+    if (index >= 0) items.value[index] = stamped;
+    else items.value.push(stamped);
+  }
+
+  async function saveItem(item: VaultItem) {
+    const isNew = !items.value.some((i) => i.id === item.id);
+    const stamped: VaultItem = {
+      ...item,
+      createdAt: item.createdAt || nowSeconds(),
+      updatedAt: nowSeconds(),
+      hasPassword:
+        item.password !== undefined ? !!item.password : item.hasPassword || !!item.cardNumber,
+      hasTotp: item.hasTotp || !!item.totp?.secret,
+    };
+    upsert(stamped);
+    await persist();
+    toast(isNew ? "Item created" : "Item saved", "success");
+  }
+
+  async function trashItem(id: string) {
+    const item = items.value.find((i) => i.id === id);
+    if (!item) return;
+    item.deletedAt = nowSeconds();
+    item.updatedAt = nowSeconds();
+    await persist();
+    toast("Moved to trash", "success");
+  }
+
+  async function restoreItem(id: string) {
+    const item = items.value.find((i) => i.id === id);
+    if (!item) return;
+    item.deletedAt = undefined;
+    item.updatedAt = nowSeconds();
+    await persist();
+  }
+
+  async function purgeItem(id: string) {
+    items.value = items.value.filter((i) => i.id !== id);
+    await persist();
+    toast("Item permanently deleted", "success");
+  }
+
+  async function toggleFavorite(id: string) {
+    const item = items.value.find((i) => i.id === id);
+    if (!item) return;
+    item.favorite = !item.favorite;
+    item.updatedAt = nowSeconds();
+    await persist();
+  }
+
+  async function reveal(id: string): Promise<RevealResult> {
+    if (mode === "tauri") {
+      return tauriReveal(id);
+    }
+    const item = items.value.find((i) => i.id === id);
+    if (!item) throw new Error("Item not found");
+    return {
+      password: item.password,
+      cardNumber: item.cardNumber,
+      cardCvc: item.cardCvc,
+      totpSecret: item.totp?.secret,
+    };
+  }
+
+  async function totpNow(id: string): Promise<TotpNow> {
+    if (mode === "tauri") {
+      return tauriTotpNow(id);
+    }
+    const item = items.value.find((i) => i.id === id);
+    if (!item?.totp) throw new Error("No TOTP configuration");
+    return totpNowLocal(item.totp);
+  }
+
+  async function parseOtpauth(uri: string): Promise<TotpConfig> {
+    if (mode === "tauri") return tauriParseOtpauth(uri);
+    return parseOtpauthUri(uri);
+  }
+
+  async function generatePassword(opts: PasswordOptions): Promise<string> {
+    if (mode === "tauri") return tauriGeneratePassword(opts);
+    return generatePasswordLocal(opts);
+  }
+
+  async function generatePassphrase(words: number, separator: string): Promise<string> {
+    if (mode === "tauri") return tauriGeneratePassphrase(words, separator);
+    return generatePassphraseLocal(words, separator);
+  }
+
+  function entropy(password: string): number {
+    return estimateEntropyBits(password);
+  }
+
+  async function exportBackup(): Promise<void> {
+    if (mode === "tauri") {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const destination = await save({
+        title: "Save encrypted Clauth backup",
+        defaultPath: "clauth-backup.clauth.json",
+        filters: [{ name: "Clauth backup", extensions: ["clauth.json", "json"] }],
+      });
+      if (!destination) return;
+      await tauriExportBackup(destination);
+    } else {
+      // Demo export: sample data as plain JSON, clearly labelled.
+      const blob = new Blob(
+        [
+          JSON.stringify(
+            { format: "clauth-demo-export", warning: "Demo mode sample data — not encrypted, not for real secrets", items: items.value },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "clauth-demo-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    toast("Encrypted backup saved", "success");
+  }
+
+  async function importBackup(): Promise<boolean> {
+    if (mode === "tauri") {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        title: "Import encrypted Clauth backup",
+        multiple: false,
+        filters: [{ name: "Clauth backup", extensions: ["clauth.json", "json"] }],
+      });
+      if (!selected || typeof selected !== "string") return false;
+      unlocked.value = false;
+      items.value = [];
+      await tauriImportBackup(selected);
+      exists.value = true;
+      toast("Backup imported — unlock with its master password", "success");
+      return true;
+    }
+    toast("Import is available in the desktop/mobile app", "info");
+    return false;
+  }
+
+  return {
+    mode,
+    isTauriMode: mode === "tauri",
+    exists,
+    unlocked,
+    needsNewPassword,
+    revision,
+    items,
+    loading,
+    busy,
+    recoveryCode,
+    refreshStatus,
+    loadItems,
+    createVault,
+    unlock,
+    unlockWithRecovery,
+    setNewPassword,
+    lock,
+    saveItem,
+    trashItem,
+    restoreItem,
+    purgeItem,
+    toggleFavorite,
+    reveal,
+    totpNow,
+    parseOtpauth,
+    generatePassword,
+    generatePassphrase,
+    entropy,
+    exportBackup,
+    importBackup,
+    dismissRecoveryCode: () => {
+      recoveryCode.value = null;
+    },
+    errMessage,
+  };
+});
+
+export type { ItemKind };

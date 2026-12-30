@@ -1,0 +1,70 @@
+export type ItemKind = "login" | "note" | "card" | "totp";
+
+export type TotpAlgorithm = "SHA1" | "SHA256" | "SHA512";
+
+export interface TotpConfig {
+  secret: string;
+  issuer: string;
+  account: string;
+  digits: number;
+  period: number;
+  algorithm: TotpAlgorithm;
+}
+
+/**
+ * Frontend vault item. In Tauri mode secret fields arrive redacted
+ * (undefined) with hasPassword/hasTotp flags instead; in browser demo
+ * mode they hold the (sample) plaintext values.
+ * An explicit empty string means "user cleared this field" on save.
+ */
+export interface VaultItem {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  username?: string;
+  password?: string;
+  url?: string;
+  cardNumber?: string;
+  cardExpiry?: string;
+  cardCvc?: string;
+  notes?: string;
+  tags: string[];
+  folder?: string;
+  favorite: boolean;
+  deletedAt?: number;
+  totp?: TotpConfig;
+  hasPassword: boolean;
+  hasTotp: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface VaultStatus {
+  exists: boolean;
+  unlocked: boolean;
+  needsNewPassword: boolean;
+  revision: number | null;
+}
+
+export interface RevealResult {
+  password?: string;
+  cardNumber?: string;
+  cardCvc?: string;
+  totpSecret?: string;
+}
+
+export interface TotpNow {
+  code: string;
+  remainingSecs: number;
+  period: number;
+  digits: number;
+}
+
+export interface PasswordOptions {
+  length: number;
+  includeUppercase: boolean;
+  includeLowercase: boolean;
+  includeDigits: boolean;
+  includeSymbols: boolean;
+  excludeAmbiguous: boolean;
+}

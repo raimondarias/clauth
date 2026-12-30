@@ -1,0 +1,217 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  PasswordOptions,
+  RevealResult,
+  TotpConfig,
+  TotpNow,
+  VaultItem,
+  VaultStatus,
+} from "./types";
+
+export const isTauri =
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+// ---------- snake_case mapping for the Rust commands ----------
+
+interface RustTotp {
+  secret: string;
+  issuer: string;
+  account: string;
+  digits: number;
+  period: number;
+  algorithm: string;
+}
+
+interface RustItem {
+  id: string;
+  kind: string;
+  title: string;
+  username?: string;
+  password?: string;
+  url?: string;
+  card_number?: string;
+  card_expiry?: string;
+  card_cvc?: string;
+  notes?: string;
+  tags: string[];
+  folder?: string;
+  favorite: boolean;
+  deleted_at?: number;
+  totp?: RustTotp;
+  has_password?: boolean;
+  has_totp?: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+function toFrontend(item: RustItem): VaultItem {
+  return {
+    id: item.id,
+    kind: item.kind as VaultItem["kind"],
+    title: item.title,
+    username: item.username,
+    password: item.password,
+    url: item.url,
+    cardNumber: item.card_number,
+    cardExpiry: item.card_expiry,
+    cardCvc: item.card_cvc,
+    notes: item.notes,
+    tags: item.tags ?? [],
+    folder: item.folder,
+    favorite: item.favorite,
+    deletedAt: item.deleted_at,
+    totp: item.totp
+      ? {
+          secret: item.totp.secret,
+          issuer: item.totp.issuer,
+          account: item.totp.account,
+          digits: item.totp.digits,
+          period: item.totp.period,
+          algorithm: item.totp.algorithm as TotpConfig["algorithm"],
+        }
+      : undefined,
+    hasPassword: item.has_password ?? (!!item.password || !!item.card_number),
+    hasTotp: item.has_totp ?? !!item.totp?.secret,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
+  };
+}
+
+function toRust(item: VaultItem): RustItem {
+  const rust: RustItem = {
+    id: item.id,
+    kind: item.kind,
+    title: item.title,
+    username: item.username,
+    // undefined = redacted on backend (preserve stored secret);
+    // ""      = user explicitly cleared the field.
+    password: item.password,
+    url: item.url,
+    card_number: item.cardNumber,
+    card_expiry: item.cardExpiry,
+    card_cvc: item.cardCvc,
+    notes: item.notes,
+    tags: item.tags,
+    folder: item.folder,
+    favorite: item.favorite,
+    deleted_at: item.deletedAt,
+    totp: item.totp
+      ? {
+          secret: item.totp.secret,
+          issuer: item.totp.issuer,
+          account: item.totp.account,
+          digits: item.totp.digits,
+          period: item.totp.period,
+          algorithm: item.totp.algorithm,
+        }
+      : undefined,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+  };
+  return rust;
+}
+
+// ---------- Tauri commands ----------
+
+export async function tauriStatus(): Promise<VaultStatus> {
+  const s = await invoke<{ exists: boolean; unlocked: boolean; needs_new_password: boolean; revision: number | null }>(
+    "vault_status",
+  );
+  return { exists: s.exists, unlocked: s.unlocked, needsNewPassword: s.needs_new_password, revision: s.revision };
+}
+
+export async function tauriCreate(password: string): Promise<string> {
+  const r = await invoke<{ recovery_code: string }>("vault_create", { password });
+  return r.recovery_code;
+}
+
+export async function tauriUnlock(password: string): Promise<void> {
+  await invoke("vault_unlock", { password });
+}
+
+export async function tauriUnlockRecovery(code: string): Promise<void> {
+  await invoke("vault_unlock_recovery", { recoveryCode: code });
+}
+
+export async function tauriSetPassword(newPassword: string): Promise<void> {
+  await invoke("vault_set_password", { newPassword });
+}
+
+export async function tauriLock(): Promise<void> {
+  await invoke("vault_lock");
+}
+
+export async function tauriGetItems(): Promise<VaultItem[]> {
+  const data = await invoke<{ version: number; items: RustItem[] }>("vault_get");
+  return data.items.map(toFrontend);
+}
+
+export async function tauriSaveItems(items: VaultItem[]): Promise<number> {
+  return invoke<number>("vault_save", {
+    data: { version: 1, items: items.map(toRust) },
+  });
+}
+
+export async function tauriReveal(id: string): Promise<RevealResult> {
+  const r = await invoke<{
+    password?: string;
+    card_number?: string;
+    card_cvc?: string;
+    totp_secret?: string;
+  }>("vault_reveal", { id });
+  return {
+    password: r.password,
+    cardNumber: r.card_number,
+    cardCvc: r.card_cvc,
+    totpSecret: r.totp_secret,
+  };
+}
+
+export async function tauriTotpNow(id: string): Promise<TotpNow> {
+  return invoke<TotpNow>("totp_now", { id });
+}
+
+export async function tauriParseOtpauth(uri: string): Promise<TotpConfig> {
+  const c = await invoke<RustTotp>("totp_parse_uri", { uri });
+  return {
+    secret: c.secret,
+    issuer: c.issuer,
+    account: c.account,
+    digits: c.digits,
+    period: c.period,
+    algorithm: c.algorithm as TotpConfig["algorithm"],
+  };
+}
+
+export async function tauriGeneratePassword(opts: PasswordOptions): Promise<string> {
+  return invoke<string>("password_generate", {
+    options: {
+      length: opts.length,
+      include_uppercase: opts.includeUppercase,
+      include_lowercase: opts.includeLowercase,
+      include_digits: opts.includeDigits,
+      include_symbols: opts.includeSymbols,
+      exclude_ambiguous: opts.excludeAmbiguous,
+    },
+  });
+}
+
+export async function tauriGeneratePassphrase(words: number, separator: string): Promise<string> {
+  return invoke<string>("passphrase_generate", { words, separator });
+}
+
+export async function tauriEntropy(password: string): Promise<number> {
+  return invoke<number>("password_entropy", { password });
+}
+
+export async function tauriExportBackup(destination: string): Promise<void> {
+  await invoke("vault_export_backup", { destination });
+}
+
+export async function tauriImportBackup(source: string): Promise<number> {
+  return invoke<number>("vault_import_backup", { source });
+}
+
+export async function tauriAppInfo(): Promise<{ version: string; platform: string }> {
+  return invoke("app_info");
+}

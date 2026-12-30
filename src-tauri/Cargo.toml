@@ -1,0 +1,29 @@
+[package]
+name = "clauth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Clauth — encrypted password vault and 2FA authenticator for desktop and mobile."
+
+[lints]
+workspace = true
+
+[lib]
+name = "clauth_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# Mobile: Android and iOS both link this same library. Tauri selects the
+# correct entry point via #[cfg_attr(mobile, tauri::mobile_entry_point)].
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+clauth-core = { path = "../crates/clauth-core" }

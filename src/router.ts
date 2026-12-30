@@ -1,0 +1,46 @@
+import { createRouter, createWebHashHistory } from "vue-router";
+import { useVaultStore } from "@/stores/vault";
+import UnlockView from "@/views/UnlockView.vue";
+import VaultView from "@/views/VaultView.vue";
+import AuthenticatorView from "@/views/AuthenticatorView.vue";
+import GeneratorView from "@/views/GeneratorView.vue";
+import SettingsView from "@/views/SettingsView.vue";
+import MainLayout from "@/layouts/MainLayout.vue";
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: "/", redirect: "/vault" },
+    { path: "/unlock", name: "unlock", component: UnlockView },
+    {
+      path: "/",
+      component: MainLayout,
+      children: [
+        { path: "vault", name: "vault", component: VaultView },
+        { path: "authenticator", name: "authenticator", component: AuthenticatorView },
+        { path: "generator", name: "generator", component: GeneratorView },
+        { path: "settings", name: "settings", component: SettingsView },
+      ],
+    },
+    { path: "/:pathMatch(.*)*", redirect: "/vault" },
+  ],
+});
+
+let statusLoaded = false;
+
+router.beforeEach(async (to) => {
+  const vault = useVaultStore();
+  if (!statusLoaded) {
+    await vault.refreshStatus();
+    statusLoaded = true;
+  }
+  if (to.name === "unlock") {
+    return vault.unlocked ? { name: "vault" } : true;
+  }
+  if (!vault.unlocked) {
+    return { name: "unlock" };
+  }
+  return true;
+});
+
+export default router;
