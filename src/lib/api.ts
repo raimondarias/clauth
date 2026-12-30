@@ -105,6 +105,8 @@ function toRust(item: VaultItem): RustItem {
           algorithm: item.totp.algorithm,
         }
       : undefined,
+    has_password: item.hasPassword,
+    has_totp: item.hasTotp,
     created_at: item.createdAt,
     updated_at: item.updatedAt,
   };

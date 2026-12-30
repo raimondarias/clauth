@@ -54,6 +54,14 @@ pub struct VaultItem {
     pub deleted_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totp: Option<TotpConfig>,
+    /// Frontend hint: deserialized from saves but never persisted
+    /// (`skip_serializing`). Distinguishes a *redacted* save (secret
+    /// omitted because the WebView never saw it → preserve) from an
+    /// *explicit* removal (caller says no secret is stored → clear).
+    #[serde(default, rename = "has_password", skip_serializing)]
+    pub has_password_hint: Option<bool>,
+    #[serde(default, rename = "has_totp", skip_serializing)]
+    pub has_totp_hint: Option<bool>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -77,6 +85,8 @@ impl VaultItem {
             favorite: false,
             deleted_at: None,
             totp: None,
+            has_password_hint: None,
+            has_totp_hint: None,
             created_at: now_unix,
             updated_at: now_unix,
         }
@@ -148,8 +158,9 @@ impl VaultData {
     pub fn upsert(&mut self, mut item: VaultItem, now_unix: u64) {
         item.updated_at = now_unix;
         if let Some(existing) = self.items.iter_mut().find(|i| i.id == item.id) {
-            // Redacted saves (secret fields empty) must not wipe real secrets.
-            if item.password.is_none() {
+            // Redacted saves (secret fields empty) must not wipe real
+            // secrets — but an explicit "no secret stored" hint wins.
+            if item.password.is_none() && item.has_password_hint.unwrap_or(true) {
                 item.password = existing.password.take();
             }
             if item.card_number.is_none() {
@@ -161,12 +172,13 @@ impl VaultData {
             if item.card_cvc.is_none() {
                 item.card_cvc = existing.card_cvc.take();
             }
+            let keep_totp = item.has_totp_hint.unwrap_or(true);
             if let (Some(new_totp), Some(old_totp)) = (item.totp.as_mut(), existing.totp.as_mut()) {
-                if new_totp.secret.trim().is_empty() {
+                if new_totp.secret.trim().is_empty() && keep_totp {
                     new_totp.secret = old_totp.secret.clone();
                 }
             }
-            if item.totp.is_none() {
+            if item.totp.is_none() && keep_totp {
                 item.totp = existing.totp.take();
             }
             // Preserve creation time on edits.
@@ -236,7 +248,7 @@ impl VaultData {
         };
         for mut item in incoming.items {
             if let Some(old) = self.get(item.id) {
-                if item.password.is_none() {
+                if item.password.is_none() && item.has_password_hint.unwrap_or(true) {
                     item.password = old.password.clone();
                 }
                 if item.card_number.is_none() {
@@ -248,13 +260,14 @@ impl VaultData {
                 if item.card_cvc.is_none() {
                     item.card_cvc = old.card_cvc.clone();
                 }
+                let keep_totp = item.has_totp_hint.unwrap_or(true);
                 match (&mut item.totp, &old.totp) {
                     (Some(new_totp), Some(old_totp)) => {
-                        if new_totp.secret.trim().is_empty() {
+                        if new_totp.secret.trim().is_empty() && keep_totp {
                             new_totp.secret = old_totp.secret.clone();
                         }
                     }
-                    (None, Some(old_totp)) => {
+                    (None, Some(old_totp)) if keep_totp => {
                         item.totp = Some(old_totp.clone());
                     }
                     _ => {}
@@ -265,6 +278,29 @@ impl VaultData {
         }
         merged
     }
+}
+
+/// Content fingerprint used to skip re-importing the same row twice
+/// (importing one Proton export twice must not duplicate the vault).
+pub fn dedupe_key(item: &VaultItem) -> String {
+    let kind = match item.kind {
+        ItemKind::Login => "login",
+        ItemKind::Note => "note",
+        ItemKind::Card => "card",
+        ItemKind::Totp => "totp",
+    };
+    let totp = item
+        .totp
+        .as_ref()
+        .map(|t| t.secret.trim().to_uppercase())
+        .unwrap_or_default();
+    format!(
+        "{kind}|{}|{}|{}|{}|{totp}",
+        item.title.trim().to_lowercase(),
+        item.username.as_deref().unwrap_or("").trim().to_lowercase(),
+        item.url.as_deref().unwrap_or("").trim().to_lowercase(),
+        item.password.as_deref().unwrap_or(""),
+    )
 }
 
 pub fn now_unix() -> u64 {
@@ -362,5 +398,92 @@ mod tests {
         assert!(matches_query(&item, "EMAIL"));
         assert!(!matches_query(&item, "bank"));
         assert!(matches_query(&item, ""));
+    }
+
+    fn item_with_totp() -> VaultData {
+        let mut data = VaultData::default();
+        let mut item = VaultItem::new(ItemKind::Login, "GitHub", 100);
+        item.password = Some("pw".into());
+        item.totp = Some(crate::totp::TotpConfig {
+            secret: "JBSWY3DPEHPK3PXP".into(),
+            issuer: "GitHub".into(),
+            account: "octo".into(),
+            digits: 6,
+            period: 30,
+            algorithm: Default::default(),
+        });
+        let id = item.id;
+        data.upsert(item, 100);
+        let _ = id;
+        data
+    }
+
+    #[test]
+    fn redacted_save_preserves_totp_but_explicit_removal_clears_it() {
+        let old = item_with_totp();
+        let id = old.items[0].id;
+
+        // Redacted save: caller does not carry the secret (hint true /
+        // absent) → secret is preserved.
+        let mut redacted = old.items[0].redacted();
+        redacted.has_totp_hint = Some(true);
+        let mut incoming = old.clone();
+        incoming.items = vec![redacted];
+        let merged = old.merge_preserving_secrets(incoming);
+        assert!(merged.items[0].totp.as_ref().unwrap().secret == "JBSWY3DPEHPK3PXP");
+
+        // Explicit removal: caller says "no secret stored" → cleared.
+        let mut removed = old.items[0].redacted();
+        removed.totp = None;
+        removed.has_totp_hint = Some(false);
+        let mut incoming = old.clone();
+        incoming.items = vec![removed];
+        let merged = old.merge_preserving_secrets(incoming);
+        assert!(merged.items[0].totp.is_none(), "TOTP must be removed");
+        let _ = id;
+    }
+
+    #[test]
+    fn redacted_save_preserves_password_but_explicit_clear_keeps_it_safe() {
+        let old = item_with_totp();
+        // Redacted (no hint) → password preserved.
+        let mut redacted = old.items[0].redacted();
+        redacted.has_password_hint = Some(true);
+        let mut incoming = old.clone();
+        incoming.items = vec![redacted];
+        let merged = old.merge_preserving_secrets(incoming);
+        assert_eq!(merged.items[0].password.as_deref(), Some("pw"));
+
+        // Hint false but password present (non-empty) → explicit value wins.
+        let mut cleared = old.items[0].redacted();
+        cleared.password = Some("new-pw".into());
+        cleared.has_password_hint = Some(false);
+        let mut incoming = old.clone();
+        incoming.items = vec![cleared];
+        let merged = old.merge_preserving_secrets(incoming);
+        assert_eq!(merged.items[0].password.as_deref(), Some("new-pw"));
+    }
+
+    #[test]
+    fn dedupe_key_is_stable_and_content_sensitive() {
+        let a = {
+            let mut i = VaultItem::new(ItemKind::Login, "GitHub", 1);
+            i.username = Some("octo@example.com".into());
+            i.password = Some("secret".into());
+            i
+        };
+        let mut b = a.clone();
+        assert_eq!(dedupe_key(&a), dedupe_key(&b), "same content = same key");
+
+        b.password = Some("other".into());
+        assert_ne!(dedupe_key(&a), dedupe_key(&b), "different password");
+
+        let mut c = a.clone();
+        c.username = Some("someone-else@example.com".into());
+        assert_ne!(dedupe_key(&a), dedupe_key(&c), "different username");
+
+        let mut d = a.clone();
+        d.url = Some("https://github.com".into());
+        assert_ne!(dedupe_key(&a), dedupe_key(&d), "different url");
     }
 }

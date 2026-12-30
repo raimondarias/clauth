@@ -323,7 +323,6 @@ pub fn import_generic_csv(text: &str) -> Result<ImportReport> {
     let mut warnings = Vec::new();
 
     let is_bitwarden = idx.contains_key("folder") || idx.contains_key("favorite");
-    let is_keepass = idx.contains_key("group") && idx.contains_key("title");
 
     for (n, row) in rows.iter().enumerate() {
         let line = n + 2;
@@ -359,25 +358,36 @@ pub fn import_generic_csv(text: &str) -> Result<ImportReport> {
         if let Some(fav) = col(row, &idx, &["favorite"]) {
             it.favorite = fav.eq_ignore_ascii_case("true") || fav == "1";
         }
-        if let Some(raw_totp) = col(row, &idx, &["totp", "otp", "2fa"]) {
+        if let Some(raw_totp) = col(row, &idx, &["totp", "otp", "otpauth", "2fa", "login_totp"]) {
             match parse_otpauth_uri(&raw_totp) {
                 Ok(cfg) => it.totp = Some(cfg),
                 Err(_) => warnings.push(format!("Line {line}: 2FA column could not be read.")),
             }
         }
-        let _ = is_keepass;
         items.push(it);
     }
     Ok(report(items, warnings, 0))
 }
 
-/// Auto-detects Proton CSV vs generic CSV by the presence of a `type`
-/// or `vault` column.
+/// Auto-detects Proton Pass CSV vs generic CSV (Chrome/Bitwarden/
+/// 1Password/KeePass). Bitwarden and KeePass must be detected first:
+/// they also carry a `type` column (and Bitwarden a `totp` one) but use
+/// `login_*` / `group` column names, so routing by `type` alone would
+/// silently drop their usernames and passwords.
 pub fn import_csv(text: &str) -> Result<ImportReport> {
     let (headers, _) = parse_csv(text);
-    let looks_proton = headers
-        .iter()
-        .any(|h| h == "type" || h == "vault" || h == "totp");
+    let has = |name: &str| headers.iter().any(|h| h == name);
+    let looks_bitwarden_or_keepass = has("login_uri")
+        || has("login_username")
+        || has("login_password")
+        || has("login_totp")
+        || has("group");
+    let looks_proton = !looks_bitwarden_or_keepass
+        && (has("vault")
+            || has("createtime")
+            || has("modifytime")
+            || has("autofillurls")
+            || (has("type") && has("name") && has("username") && has("password")));
     if looks_proton {
         import_proton_csv(text)
     } else {
@@ -610,11 +620,22 @@ pub fn import_proton_zip(zip_bytes: &[u8], passphrase: Option<&str>) -> Result<I
             .map_err(|e| CoreError::InvalidInput(format!("could not read ZIP entry: {e}")))?;
         let name = entry.name().to_string();
         let lower = name.to_lowercase();
+        // Guard against zip bombs: refuse entries that claim a huge
+        // uncompressed size before allocating anything.
+        const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+        if (lower.ends_with("data.json") || lower.ends_with("data.pgp"))
+            && entry.size() > MAX_ENTRY_BYTES
+        {
+            return Err(CoreError::InvalidInput("export entry is too large".into()));
+        }
         if lower.ends_with("data.json") {
             let mut s = String::new();
             entry
                 .read_to_string(&mut s)
                 .map_err(|e| CoreError::InvalidInput(format!("could not read data.json: {e}")))?;
+            if s.len() as u64 > MAX_ENTRY_BYTES {
+                return Err(CoreError::InvalidInput("export entry is too large".into()));
+            }
             json_text = Some(s);
             break;
         }
@@ -1073,6 +1094,34 @@ Personal,false,login,Example,note,,0,https://example.com,user1,pw1,\n";
         let r2 = import_generic_csv(bw).unwrap();
         assert_eq!(r2.items[0].folder.as_deref(), Some("Personal"));
         assert_eq!(r2.items[0].password.as_deref(), Some("pw1"));
+    }
+
+    #[test]
+    fn import_csv_routes_by_layout_not_by_totp_column() {
+        // Bitwarden also has `type` and `totp`-like columns; routing it
+        // as Proton CSV would drop username/password entirely.
+        let bw = "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n\
+Personal,false,login,Example,note,,0,https://example.com,user1,pw1,otpauth://totp/Example:user1?secret=JBSWY3DPEHPK3PXP\n";
+        let r = import_csv(bw).unwrap();
+        assert_eq!(r.items[0].username.as_deref(), Some("user1"));
+        assert_eq!(r.items[0].password.as_deref(), Some("pw1"));
+        assert!(r.items[0].totp.is_some(), "Bitwarden totp column parsed");
+
+        // KeePass export (Group/Title/.../OTP) → generic, folder from Group.
+        let kp = "Group,Title,Username,Password,URL,Notes,OTP\n\
+Work\\\\GitHub,github,octo,pw2,https://github.com,,otpauth://totp/GitHub:octo?secret=JBSWY3DPEHPK3PXP\n";
+        let r2 = import_csv(kp).unwrap();
+        assert_eq!(r2.items[0].username.as_deref(), Some("octo"));
+        assert_eq!(r2.items[0].folder.as_deref(), Some("GitHub"));
+        assert!(r2.items[0].totp.is_some());
+
+        // Proton CSV still routes to the Proton parser.
+        let proton =
+            "type,name,url,email,username,password,note,totp,createTime,modifyTime,vault\n\
+login,login title,https://example.com,a@b.c,john,pw3,note,,1707735320,1707735349,Personal\n";
+        let r3 = import_csv(proton).unwrap();
+        assert_eq!(r3.items[0].username.as_deref(), Some("john"));
+        assert_eq!(r3.items[0].folder.as_deref(), Some("Personal"));
     }
 
     #[test]

@@ -7,9 +7,7 @@
 //! the WebView is redacted).
 
 use clauth_core::crypto::EncryptedVault;
-use clauth_core::import::{
-    import_csv, import_google_migration, import_proton_zip, import_totp_text,
-};
+use clauth_core::import::{import_csv, import_proton_zip, import_totp_text};
 use clauth_core::totp::{parse_otpauth_uri, remaining, totp_code, TotpConfig};
 use clauth_core::{
     generate_passphrase, generate_password, now_unix, PasswordOptions, VaultData, VaultSession,
@@ -266,35 +264,57 @@ pub struct ImportFileResult {
     pub revision: u64,
 }
 
+/// Upper bound for import files (CSV / Proton ZIP) to avoid reading an
+/// arbitrarily large file into memory.
+const MAX_IMPORT_FILE_BYTES: u64 = 256 * 1024 * 1024;
+
 /// Imports items from a file chosen by the user (CSV / Proton ZIP),
 /// merging them into the unlocked vault and saving immediately.
 /// File bytes never leave this process; parsing happens in Rust.
+/// Rows whose content already exists in the vault are skipped.
 #[tauri::command]
 fn import_file(
     state: tauri::State<'_, AppState>,
     source: String,
     passphrase: Option<String>,
 ) -> CmdResult<ImportFileResult> {
+    let meta = std::fs::metadata(&source).map_err(|e| format!("could not read file: {e}"))?;
+    if meta.len() > MAX_IMPORT_FILE_BYTES {
+        return Err("file is too large to import".to_string());
+    }
     let bytes = std::fs::read(&source).map_err(|e| format!("could not read file: {e}"))?;
+    // PGP passphrase is only used for decryption and wiped right after.
+    let passphrase = passphrase.map(zeroize::Zeroizing::new);
     let report = if bytes.starts_with(b"PK\x03\x04") {
-        import_proton_zip(&bytes, passphrase.as_deref()).map_err(map_err)?
+        import_proton_zip(&bytes, passphrase.as_deref().map(String::as_str)).map_err(map_err)?
     } else {
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let text = String::from_utf8(bytes).map_err(|_| "file is not a text CSV".to_string())?;
+        if text.contains('\u{0}') {
+            return Err("file is not a text CSV".to_string());
+        }
         import_csv(&text).map_err(map_err)?
     };
     let (revision, added) = state.with_session(|s| {
-        let mut data = s.data.clone();
+        let existing: std::collections::HashSet<String> = s
+            .data
+            .items
+            .iter()
+            .map(clauth_core::vault::dedupe_key)
+            .collect();
+        let mut added = 0usize;
         for item in report.items.iter() {
-            data.upsert(item.clone(), now_unix());
+            if existing.contains(&clauth_core::vault::dedupe_key(item)) {
+                continue;
+            }
+            s.data.upsert(item.clone(), now_unix());
+            added += 1;
         }
-        s.data = data;
+        if added == 0 {
+            return Ok((s.revision, 0usize));
+        }
         let envelope = s.save().map_err(map_err)?;
-        Ok((envelope.revision, report.items.len()))
+        Ok((envelope.revision, added))
     })?;
-    let envelope = state.read_envelope().ok();
-    if let Some(env) = envelope {
-        state.write_envelope(&env)?;
-    }
     Ok(ImportFileResult {
         added,
         skipped: report.skipped,
@@ -312,28 +332,32 @@ fn import_totp_text_cmd(
 ) -> CmdResult<ImportFileResult> {
     let report = import_totp_text(&text).map_err(map_err)?;
     let (revision, added) = state.with_session(|s| {
+        let existing: std::collections::HashSet<String> = s
+            .data
+            .items
+            .iter()
+            .map(clauth_core::vault::dedupe_key)
+            .collect();
+        let mut added = 0usize;
         for item in report.items.iter() {
+            if existing.contains(&clauth_core::vault::dedupe_key(item)) {
+                continue;
+            }
             s.data.upsert(item.clone(), now_unix());
+            added += 1;
+        }
+        if added == 0 {
+            return Ok((s.revision, 0usize));
         }
         let envelope = s.save().map_err(map_err)?;
-        Ok((envelope.revision, report.items.len()))
+        Ok((envelope.revision, added))
     })?;
-    let envelope = state.read_envelope().ok();
-    if let Some(env) = envelope {
-        state.write_envelope(&env)?;
-    }
     Ok(ImportFileResult {
         added,
         skipped: report.skipped,
         warnings: report.warnings,
         revision,
     })
-}
-
-/// Single Google Authenticator migration URI → accounts (preview).
-#[tauri::command]
-fn import_migration_uri(uri: String) -> CmdResult<clauth_core::ImportReport> {
-    import_google_migration(&uri).map_err(map_err)
 }
 
 #[tauri::command]
@@ -368,6 +392,10 @@ fn vault_export_backup(state: tauri::State<'_, AppState>, destination: String) -
 /// password (or recovery code) of *that* vault to unlock it.
 #[tauri::command]
 fn vault_import_backup(state: tauri::State<'_, AppState>, source: String) -> CmdResult<u64> {
+    let meta = std::fs::metadata(&source).map_err(|e| format!("could not read file: {e}"))?;
+    if meta.len() > MAX_IMPORT_FILE_BYTES {
+        return Err("file is too large".to_string());
+    }
     let raw = std::fs::read_to_string(&source).map_err(|e| format!("could not read file: {e}"))?;
     let envelope: EncryptedVault =
         serde_json::from_str(&raw).map_err(|e| format!("not a Clauth backup file: {e}"))?;
@@ -430,7 +458,6 @@ pub fn run() {
             password_entropy,
             import_file,
             import_totp_text_cmd,
-            import_migration_uri,
             vault_export_backup,
             vault_import_backup,
             app_info,

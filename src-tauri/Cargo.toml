@@ -27,3 +27,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 clauth-core = { path = "../crates/clauth-core" }
+zeroize = "1"

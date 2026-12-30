@@ -14,11 +14,18 @@ export async function copyText(text: string, label = "Copied to clipboard"): Pro
     clearTimeout(clearTimer);
     clearTimer = null;
   }
-  if (isTauri) {
-    const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
-    await writeText(text);
-  } else {
-    await navigator.clipboard.writeText(text);
+  try {
+    if (isTauri) {
+      const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
+      await writeText(text);
+    } else {
+      await navigator.clipboard.writeText(text);
+    }
+  } catch {
+    // Permission denied / no clipboard access: fail loudly instead of
+    // reporting a successful copy that never happened.
+    toast("Could not copy to clipboard", "error");
+    return;
   }
   lastCopied = text;
   toast(label, "success");

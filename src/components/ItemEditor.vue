@@ -199,7 +199,10 @@ async function save() {
         item.totp.secret = props.item.totp.secret;
       }
     } else {
+      // Explicit removal: flag it so the backend clears the stored
+      // secret instead of preserving it as a redacted save would.
       item.totp = undefined;
+      item.hasTotp = false;
     }
 
     await vault.saveItem(item);
