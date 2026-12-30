@@ -42,6 +42,13 @@ bug and report it (see [Reporting](#reporting)).
 - **Browser demo mode is not secure storage.** `npm run dev` serves a
   preview with sample data in browser memory. It exists for UI work
   only and must never be used with real secrets.
+- **Source files used for imports are plaintext** (a Proton CSV, an
+  exported Google Authenticator QR screenshot, etc.). Clauth parses them
+  in memory and stores the result only inside the encrypted vault; it
+  never writes plaintext intermediates. Deleting the source file after
+  importing is the user's responsibility and the UI reminds them.
+  PGP-encrypted Proton ZIP exports are decrypted locally with the
+  passphrase the user types; the passphrase is used once and not stored.
 - **Clipboard risk is reduced, not eliminated.** Copied secrets are
   auto-cleared after a configurable delay (default 45s) *only if* the
   clipboard still holds what Clauth copied. Other apps may read the

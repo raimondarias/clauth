@@ -83,12 +83,10 @@ async function onCopy(item: VaultItem) {
           <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-50">
             <ShieldCheck class="h-5.5 w-5.5 text-mint" /> Authenticator
           </h1>
-          <p class="mt-1 max-w-xl text-sm text-zinc-500">
-            One-time codes (TOTP) generated locally from secrets stored inside your encrypted vault. They refresh every 30 seconds.
-          </p>
+          <p class="mt-1 max-w-xl text-sm text-zinc-500">Codes from your vault. Refresh every 30s.</p>
         </div>
         <button
-          class="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white shadow hover:bg-accent-2"
+          class="btn btn-primary"
           @click="ui.openEditor({ item: null, kind: 'totp' })"
         >
           <Plus class="h-4 w-4" /> Add code
@@ -99,18 +97,18 @@ async function onCopy(item: VaultItem) {
         <SearchX v-if="ui.query" class="h-8 w-8 text-zinc-600" />
         <QrCode v-else class="h-8 w-8 text-zinc-600" />
         <p class="text-sm text-zinc-400">
-          {{ ui.query ? `No codes match “${ui.query}”.` : "No authenticator codes yet." }}
+          {{ ui.query ? `No results for “${ui.query}”.` : "No codes yet." }}
         </p>
         <p v-if="!ui.query" class="max-w-md text-xs leading-relaxed text-zinc-600">
-          When a site offers two-factor setup, choose “Enter a setup key” (or scan its QR code with your phone) and paste the
-          <code class="rounded bg-panel-3 px-1 py-0.5 font-mono text-zinc-300">otpauth://</code> link or base32 secret here. Logins can also carry their own 2FA code.
+          Add a code from a site QR or setup key.
+          <code class="rounded bg-panel-3 px-1 py-0.5 font-mono text-zinc-300">otpauth://</code> Paste the otpauth link or secret.
         </p>
         <button
           v-if="!ui.query"
-          class="mt-1 flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-accent-2"
+          class="btn btn-primary mt-1"
           @click="ui.openEditor({ item: null, kind: 'totp' })"
         >
-          <Plus class="h-4 w-4" /> Add your first code
+          <Plus class="h-4 w-4" /> Add code
         </button>
       </div>
 
@@ -118,7 +116,7 @@ async function onCopy(item: VaultItem) {
         <article
           v-for="item in filtered"
           :key="item.id"
-          class="group relative overflow-hidden rounded-2xl border border-line bg-panel p-4 transition hover:border-line-2"
+          class="group relative overflow-hidden rounded-2xl border border-line bg-panel p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-line-2 hover:shadow-lift"
         >
           <div class="flex items-start gap-3">
             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-sm font-semibold text-mint">
@@ -127,22 +125,22 @@ async function onCopy(item: VaultItem) {
             <div class="min-w-0 flex-1">
               <h2 class="truncate text-sm font-semibold text-zinc-100">{{ displayName(item) }}</h2>
               <p class="truncate text-xs text-zinc-500">{{ subtitle(item) }}</p>
-              <p v-if="item.kind !== 'totp'" class="truncate text-[11px] text-zinc-600">Linked to login “{{ item.title }}”</p>
+              <p v-if="item.kind !== 'totp'" class="truncate text-[11px] text-zinc-600">Login · {{ item.title }}</p>
             </div>
             <div class="flex shrink-0 gap-0.5 opacity-0 transition group-hover:opacity-100">
-              <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Edit" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
-              <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-rose2" title="Move to trash" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
+              <button class="icon-btn" title="Edit" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
+              <button class="icon-btn icon-btn-danger" title="Trash" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
-          <button class="mt-4 w-full rounded-xl bg-panel-2 px-4 py-3 text-left transition hover:bg-panel-3" title="Copy code" @click="onCopy(item)">
+          <button class="mt-4 w-full cursor-pointer rounded-xl bg-panel-2 px-4 py-3 text-left transition-all duration-150 hover:bg-panel-3 active:scale-[0.99]" title="Copy code" @click="onCopy(item)">
             <span v-if="codes[item.id]" class="totp-digit font-mono text-[26px] leading-none font-semibold tracking-[0.12em] text-zinc-50">
               {{ formatCode(codes[item.id].code) }}
             </span>
             <span v-else class="font-mono text-lg text-zinc-600">••••••</span>
             <span class="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
-              <span v-if="codes[item.id]">Refreshes in {{ codes[item.id].remainingSecs }}s</span>
-              <span v-else>Computing…</span>
+              <span v-if="codes[item.id]">{{ codes[item.id].remainingSecs }}s left</span>
+              <span v-else>Loading…</span>
               <span class="flex items-center gap-1"><Copy class="h-3 w-3" /> Copy</span>
             </span>
             <span class="mt-2 block h-1 overflow-hidden rounded-full bg-line">

@@ -39,6 +39,10 @@ TOTP one-time codes together, protected by one master password.
 - Auto-lock on inactivity; lock on demand
 - Recovery code (256-bit, shown once) to regain access and set a new password
 - Encrypted backup export/import (`.clauth.json`)
+- **Importers** (parsed in Rust, written straight into the encrypted vault):
+  - Proton Pass: encrypted **ZIP + PGP passphrase**, plain ZIP (`data.json`), and CSV (current + legacy schemas; logins, notes, cards, aliases, identities, `totp` column)
+  - Generic CSV: Chrome/Edge/Firefox, Bitwarden, 1Password, KeePass
+  - 2FA: Google Authenticator `otpauth-migration://` QR payloads, `otpauth://` URIs, and bare base32 secrets
 - Tauri 2 + Vue 3 + Rust — one codebase for desktop and mobile
 - Dark, consistent UI in English (more languages later)
 
@@ -46,8 +50,7 @@ TOTP one-time codes together, protected by one master password.
 
 - [ ] Biometric unlock (platform keystore: Windows Hello / Touch ID / Android Keystore / iOS Keychain)
 - [ ] Direct Google Drive / iCloud sync with conflict detection via vault revision
-- [ ] QR-code scanning for `otpauth://` enrollment (esp. helpful on mobile)
-- [ ] Importers (Proton Pass, Google Authenticator export, CSV/KeePass) — codes and secrets are imported directly into the encrypted vault, never through a plaintext intermediate on disk
+- [ ] QR-code scanning for `otpauth://` enrollment (camera-based; pasting the QR text/URI already works)
 - [ ] Browser extensions, autofill, attachments, credit-card autofill
 - [ ] Shared family vaults
 

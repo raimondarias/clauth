@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { KeyRound, Copy, RefreshCw, Plus, History } from "lucide-vue-next";
 import StrengthMeter from "@/components/StrengthMeter.vue";
+import Switch from "@/components/Switch.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { copyText } from "@/lib/clipboard";
@@ -47,9 +48,6 @@ function saveAsLogin() {
   ui.openEditor({ item: null, kind: "login", prefillPassword: result.value, prefillTitle: "" });
 }
 
-const toggleCls =
-  "relative h-6 w-11 shrink-0 rounded-full transition-colors";
-const knobCls = "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all";
 const labelCls = "text-sm text-zinc-200";
 const hintCls = "text-xs text-zinc-500";
 </script>
@@ -60,12 +58,12 @@ const hintCls = "text-xs text-zinc-500";
       <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-50">
         <KeyRound class="h-5.5 w-5.5 text-accent-2" /> Generator
       </h1>
-      <p class="mt-1 text-sm text-zinc-500">Cryptographically secure passwords and passphrases, generated on this device.</p>
+      <p class="mt-1 text-sm text-zinc-500">Strong passwords, generated here.</p>
 
-      <div class="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-panel-2 p-1" role="tablist" aria-label="Generator type">
+      <div class="segmented mt-5 grid-cols-2" role="tablist" aria-label="Generator type">
         <button
-          class="rounded-lg px-3 py-2 text-sm font-medium transition"
-          :class="tab === 'password' ? 'bg-accent text-white shadow' : 'text-zinc-400 hover:text-zinc-100'"
+          class="segment"
+          :class="{ 'segment-active': tab === 'password' }"
           role="tab"
           :aria-selected="tab === 'password'"
           @click="switchTab('password')"
@@ -73,8 +71,8 @@ const hintCls = "text-xs text-zinc-500";
           Password
         </button>
         <button
-          class="rounded-lg px-3 py-2 text-sm font-medium transition"
-          :class="tab === 'passphrase' ? 'bg-accent text-white shadow' : 'text-zinc-400 hover:text-zinc-100'"
+          class="segment"
+          :class="{ 'segment-active': tab === 'passphrase' }"
           role="tab"
           :aria-selected="tab === 'passphrase'"
           @click="switchTab('passphrase')"
@@ -86,22 +84,22 @@ const hintCls = "text-xs text-zinc-500";
       <!-- Result -->
       <div class="mt-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
         <p v-if="result" class="font-mono text-base leading-relaxed break-all text-zinc-50 sm:text-lg">{{ result }}</p>
-        <p v-else class="text-sm text-zinc-600">Press “Generate” to create one.</p>
+        <p v-else class="text-sm text-zinc-600">Tap Generate.</p>
         <StrengthMeter v-if="tab === 'password' && result" class="mt-4" :password="result" />
         <div class="mt-4 flex flex-wrap gap-2">
-          <button class="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-accent-2" @click="generate">
+          <button class="btn btn-primary" @click="generate">
             <RefreshCw class="h-4 w-4" /> Generate
           </button>
           <button
-            class="flex items-center gap-1.5 rounded-lg border border-line-2 px-3.5 py-2 text-sm text-zinc-200 hover:border-accent disabled:opacity-40"
+            class="btn btn-secondary"
             :disabled="!result"
-            @click="result && copyText(result, 'Copied to clipboard')"
+            @click="result && copyText(result, 'Copied')"
           >
             <Copy class="h-4 w-4" /> Copy
           </button>
           <button
             v-if="tab === 'password'"
-            class="flex items-center gap-1.5 rounded-lg border border-line-2 px-3.5 py-2 text-sm text-zinc-200 hover:border-accent disabled:opacity-40"
+            class="btn btn-secondary"
             :disabled="!result"
             @click="saveAsLogin"
           >
@@ -118,7 +116,7 @@ const hintCls = "text-xs text-zinc-500";
             <span class="rounded-md bg-panel-3 px-2 py-0.5 font-mono text-sm text-zinc-100">{{ opts.length }}</span>
           </div>
           <input id="pw-length" v-model.number="opts.length" type="range" min="8" max="64" class="w-full accent-[#6e6bf2]" @change="generate" />
-          <p :class="hintCls">Longer is stronger. 20+ characters is a good default.</p>
+          <p :class="hintCls">20+ recommended.</p>
         </div>
 
         <div class="space-y-3">
@@ -127,24 +125,16 @@ const hintCls = "text-xs text-zinc-500";
             { key: 'includeLowercase' as const, label: 'Lowercase letters', hint: 'a–z' },
             { key: 'includeDigits' as const, label: 'Numbers', hint: '0–9' },
             { key: 'includeSymbols' as const, label: 'Symbols', hint: '! @ # $ % …' },
-            { key: 'excludeAmbiguous' as const, label: 'Exclude ambiguous characters', hint: 'No 0/O, 1/l/I — easier to type by hand' },
+            { key: 'excludeAmbiguous' as const, label: 'Exclude ambiguous', hint: 'No 0 O 1 l I' },
           ]" :key="row.key" class="flex cursor-pointer items-center gap-3">
-            <button
-              type="button"
-              :class="`${toggleCls} ${opts[row.key] ? 'bg-accent' : 'bg-panel-3'}`"
-              role="switch"
-              :aria-checked="opts[row.key]"
-              @click.prevent="opts[row.key] = !opts[row.key]; generate()"
-            >
-              <span :class="`${knobCls} ${opts[row.key] ? 'left-[22px]' : 'left-0.5'}`" />
-            </button>
+            <Switch v-model="opts[row.key]" :label="row.label" @click.prevent="generate()" />
             <span class="flex-1">
               <span :class="labelCls">{{ row.label }}</span>
               <span class="block" :class="hintCls">{{ row.hint }}</span>
             </span>
           </label>
         </div>
-        <p v-if="!anyClass" class="text-xs text-amber2">Select at least one character type — lowercase is used as a fallback.</p>
+        <p v-if="!anyClass" class="text-xs text-amber2">Pick at least one type.</p>
       </div>
 
       <!-- Passphrase options -->
@@ -155,7 +145,7 @@ const hintCls = "text-xs text-zinc-500";
             <span class="rounded-md bg-panel-3 px-2 py-0.5 font-mono text-sm text-zinc-100">{{ words }}</span>
           </div>
           <input id="pp-words" v-model.number="words" type="range" min="3" max="10" class="w-full accent-[#6e6bf2]" @change="generate" />
-          <p :class="hintCls">5–6 words is easy to memorize and still very strong.</p>
+          <p :class="hintCls">5–6 words. Easy and strong.</p>
         </div>
         <div>
           <label class="mb-1.5 block text-sm text-zinc-200" for="pp-sep">Separator</label>
@@ -163,8 +153,8 @@ const hintCls = "text-xs text-zinc-500";
             <button
               v-for="s in ['-', '_', '.', ' ']"
               :key="s"
-              class="rounded-lg border px-3.5 py-2 font-mono text-sm"
-              :class="separator === s ? 'border-accent bg-accent-soft text-white' : 'border-line-2 text-zinc-400 hover:text-zinc-100'"
+              class="rounded-lg border px-3.5 py-2 font-mono text-sm transition-all duration-150 active:scale-95"
+              :class="separator === s ? 'border-accent bg-accent-soft text-white' : 'border-line-2 text-zinc-400 hover:border-line hover:text-zinc-100'"
               @click="separator = s; generate()"
             >
               {{ s === " " ? "space" : s }}
@@ -174,11 +164,11 @@ const hintCls = "text-xs text-zinc-500";
       </div>
 
       <div v-if="history.length > 1" class="mt-4 rounded-2xl border border-line bg-panel p-4">
-        <p class="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-zinc-500 uppercase"><History class="h-3.5 w-3.5" /> Recently generated (this session only)</p>
+        <p class="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-zinc-500 uppercase"><History class="h-3.5 w-3.5" /> Recent</p>
         <ul class="space-y-1">
           <li v-for="h in history" :key="h" class="flex items-center gap-2">
-            <button class="min-w-0 flex-1 truncate text-left font-mono text-sm text-zinc-300 hover:text-white" :title="h" @click="copyText(h, 'Copied to clipboard')">{{ h }}</button>
-            <button class="rounded p-1 text-zinc-500 hover:text-zinc-200" title="Copy" @click="copyText(h, 'Copied to clipboard')"><Copy class="h-3.5 w-3.5" /></button>
+            <button class="min-w-0 flex-1 truncate text-left font-mono text-sm text-zinc-300 transition-colors duration-150 hover:text-white" :title="h" @click="copyText(h, 'Copied')">{{ h }}</button>
+            <button class="icon-btn" title="Copy" @click="copyText(h, 'Copied')"><Copy class="h-3.5 w-3.5" /></button>
           </li>
         </ul>
       </div>

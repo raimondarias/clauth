@@ -7,6 +7,9 @@
 //! the WebView is redacted).
 
 use clauth_core::crypto::EncryptedVault;
+use clauth_core::import::{
+    import_csv, import_google_migration, import_proton_zip, import_totp_text,
+};
 use clauth_core::totp::{parse_otpauth_uri, remaining, totp_code, TotpConfig};
 use clauth_core::{
     generate_passphrase, generate_password, now_unix, PasswordOptions, VaultData, VaultSession,
@@ -255,6 +258,84 @@ fn totp_parse_uri(uri: String) -> CmdResult<TotpConfig> {
     parse_otpauth_uri(&uri).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+pub struct ImportFileResult {
+    pub added: usize,
+    pub skipped: usize,
+    pub warnings: Vec<String>,
+    pub revision: u64,
+}
+
+/// Imports items from a file chosen by the user (CSV / Proton ZIP),
+/// merging them into the unlocked vault and saving immediately.
+/// File bytes never leave this process; parsing happens in Rust.
+#[tauri::command]
+fn import_file(
+    state: tauri::State<'_, AppState>,
+    source: String,
+    passphrase: Option<String>,
+) -> CmdResult<ImportFileResult> {
+    let bytes = std::fs::read(&source).map_err(|e| format!("could not read file: {e}"))?;
+    let report = if bytes.starts_with(b"PK\x03\x04") {
+        import_proton_zip(&bytes, passphrase.as_deref()).map_err(map_err)?
+    } else {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        import_csv(&text).map_err(map_err)?
+    };
+    let (revision, added) = state.with_session(|s| {
+        let mut data = s.data.clone();
+        for item in report.items.iter() {
+            data.upsert(item.clone(), now_unix());
+        }
+        s.data = data;
+        let envelope = s.save().map_err(map_err)?;
+        Ok((envelope.revision, report.items.len()))
+    })?;
+    let envelope = state.read_envelope().ok();
+    if let Some(env) = envelope {
+        state.write_envelope(&env)?;
+    }
+    Ok(ImportFileResult {
+        added,
+        skipped: report.skipped,
+        warnings: report.warnings,
+        revision,
+    })
+}
+
+/// Imports 2FA accounts from pasted text: `otpauth://` URIs,
+/// Google Authenticator migration URIs, or bare base32 secrets.
+#[tauri::command]
+fn import_totp_text_cmd(
+    state: tauri::State<'_, AppState>,
+    text: String,
+) -> CmdResult<ImportFileResult> {
+    let report = import_totp_text(&text).map_err(map_err)?;
+    let (revision, added) = state.with_session(|s| {
+        for item in report.items.iter() {
+            s.data.upsert(item.clone(), now_unix());
+        }
+        let envelope = s.save().map_err(map_err)?;
+        Ok((envelope.revision, report.items.len()))
+    })?;
+    let envelope = state.read_envelope().ok();
+    if let Some(env) = envelope {
+        state.write_envelope(&env)?;
+    }
+    Ok(ImportFileResult {
+        added,
+        skipped: report.skipped,
+        warnings: report.warnings,
+        revision,
+    })
+}
+
+/// Single Google Authenticator migration URI → accounts (preview).
+#[tauri::command]
+fn import_migration_uri(uri: String) -> CmdResult<clauth_core::ImportReport> {
+    import_google_migration(&uri).map_err(map_err)
+}
+
 #[tauri::command]
 fn password_generate(options: PasswordOptions) -> String {
     generate_password(&options)
@@ -347,6 +428,9 @@ pub fn run() {
             password_generate,
             passphrase_generate,
             password_entropy,
+            import_file,
+            import_totp_text_cmd,
+            import_migration_uri,
             vault_export_backup,
             vault_import_backup,
             app_info,

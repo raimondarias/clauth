@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { X, Link2, ShieldCheck, KeyRound } from "lucide-vue-next";
 import PasswordField from "./PasswordField.vue";
+import Switch from "./Switch.vue";
 import { useVaultStore, newId, nowSeconds } from "@/stores/vault";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
@@ -61,9 +62,8 @@ const folders = computed(() => {
   return [...set].sort();
 });
 
-const inputCls =
-  "w-full rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none";
-const labelCls = "mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-400";
+const inputCls = "field";
+const labelCls = "field-label";
 
 onMounted(async () => {
   // Editing an existing item: load secrets on demand (Tauri redacts them
@@ -213,26 +213,27 @@ async function save() {
 </script>
 
 <template>
+  <Transition name="modal">
   <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" @click.self="emit('cancel')">
-    <div class="anim-pop flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line-2 bg-panel shadow-2xl shadow-black/60 sm:rounded-2xl">
+    <div class="modal-card flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line-2 bg-panel shadow-pop sm:rounded-2xl">
       <div class="flex items-center justify-between border-b border-line px-5 py-4">
         <h2 class="text-base font-semibold text-zinc-50">{{ heading }}</h2>
-        <button class="rounded-lg p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" @click="emit('cancel')" aria-label="Close">
+        <button class="icon-btn" @click="emit('cancel')" aria-label="Close">
           <X class="h-5 w-5" />
         </button>
       </div>
 
       <form class="flex-1 space-y-4 overflow-y-auto px-5 py-4" @submit.prevent="save">
-        <p v-if="error" class="rounded-lg border border-rose2/30 bg-rose2/10 px-3 py-2.5 text-sm text-rose2">{{ error }}</p>
+        <p v-if="error" class="alert-error">{{ error }}</p>
 
         <!-- Kind selector for new items -->
-        <div v-if="!isEdit" class="grid grid-cols-4 gap-1 rounded-xl border border-line bg-panel-2 p-1">
+        <div v-if="!isEdit" class="segmented grid-cols-4">
           <button
             v-for="k in (['login', 'note', 'card', 'totp'] as ItemKind[])"
             :key="k"
             type="button"
-            class="rounded-lg px-2 py-2 text-xs font-medium capitalize transition"
-            :class="kind === k ? 'bg-accent text-white shadow' : 'text-zinc-400 hover:text-zinc-100'"
+            class="segment text-xs capitalize"
+            :class="{ 'segment-active': kind === k }"
             @click="kind = k; if (k === 'totp') showTotp = true"
           >
             {{ k === 'totp' ? '2FA' : k }}
@@ -275,7 +276,7 @@ async function save() {
 
         <div>
           <label :class="labelCls">Notes</label>
-          <textarea v-model="notes" :class="inputCls + ' min-h-24 resize-y'" placeholder="Anything else worth remembering…" />
+          <textarea v-model="notes" :class="inputCls + ' min-h-24 resize-y'" placeholder="Private notes…" />
         </div>
 
         <!-- TOTP / 2FA section -->
@@ -284,32 +285,23 @@ async function save() {
             <span class="flex items-center gap-2 text-sm font-medium text-zinc-200">
               <ShieldCheck class="h-4 w-4 text-accent-2" /> Two-factor authentication (TOTP)
             </span>
-            <button
-              type="button"
-              class="relative h-6 w-11 rounded-full transition-colors"
-              :class="showTotp ? 'bg-accent' : 'bg-panel-3'"
-              role="switch"
-              :aria-checked="showTotp"
-              @click="showTotp = !showTotp"
-            >
-              <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" :class="showTotp ? 'left-[22px]' : 'left-0.5'" />
-            </button>
+            <Switch v-model="showTotp" label="Link a 2FA code" />
           </div>
 
           <div v-if="showTotp" class="mt-4 space-y-3">
             <div>
               <label :class="labelCls">Paste otpauth:// URI</label>
               <div class="flex gap-2">
-                <input v-model="otpauthUri" :class="inputCls + ' font-mono text-xs'" placeholder="otpauth://totp/Issuer:account?secret=…" />
-                <button type="button" class="shrink-0 rounded-lg border border-line-2 bg-panel-3 px-3 text-sm text-zinc-200 hover:border-accent" @click="applyOtpauth">Parse</button>
+                <input v-model="otpauthUri" :class="inputCls + ' field-mono text-xs'" placeholder="otpauth://totp/Issuer:account?secret=…" />
+                <button type="button" class="btn btn-secondary btn-sm shrink-0" @click="applyOtpauth">Parse</button>
               </div>
-              <p class="mt-1.5 text-xs text-zinc-500">From most authenticator apps: “Add account → Enter setup key”, or scan their QR with any scanner and paste the otpauth link.</p>
+              <p class="field-hint">Or scan the site QR code and paste the link.</p>
             </div>
             <div>
               <label :class="labelCls">Secret key (base32)</label>
               <div class="relative">
-                <input v-model="totpSecret" :class="inputCls + ' pr-10 font-mono text-xs'" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" />
-                <button v-if="totpSecret" type="button" class="absolute inset-y-0 right-2 flex items-center text-zinc-500 hover:text-zinc-200" title="Copy secret" @click="copyText(totpSecret, 'Secret copied')">
+                <input v-model="totpSecret" :class="inputCls + ' field-mono pr-10 text-xs'" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" />
+                <button v-if="totpSecret" type="button" class="icon-btn absolute inset-y-0 right-1.5 my-auto h-fit" title="Copy" @click="copyText(totpSecret, 'Copied')">
                   <KeyRound class="h-4 w-4" />
                 </button>
               </div>
@@ -327,7 +319,7 @@ async function save() {
             <div class="grid grid-cols-3 gap-3">
               <div>
                 <label :class="labelCls">Digits</label>
-                <select v-model.number="totpDigits" :class="inputCls">
+                <select v-model.number="totpDigits" :class="inputCls + ' select'">
                   <option :value="6">6</option>
                   <option :value="7">7</option>
                   <option :value="8">8</option>
@@ -339,7 +331,7 @@ async function save() {
               </div>
               <div>
                 <label :class="labelCls">Algorithm</label>
-                <select v-model="totpAlgorithm" :class="inputCls">
+                <select v-model="totpAlgorithm" :class="inputCls + ' select'">
                   <option value="SHA1">SHA-1</option>
                   <option value="SHA256">SHA-256</option>
                   <option value="SHA512">SHA-512</option>
@@ -364,22 +356,23 @@ async function save() {
         </div>
 
         <label class="flex cursor-pointer items-center gap-2.5 text-sm text-zinc-300">
-          <input v-model="favorite" type="checkbox" class="h-4 w-4 rounded accent-[#6e6bf2]" />
+          <input v-model="favorite" type="checkbox" class="checkbox" />
           <Link2 class="h-4 w-4 text-zinc-500" /> Favorite
         </label>
       </form>
 
       <div class="flex items-center justify-end gap-2 border-t border-line px-5 py-4">
-        <button type="button" class="rounded-lg border border-line-2 px-4 py-2.5 text-sm text-zinc-300 hover:bg-panel-3" @click="emit('cancel')">Cancel</button>
+        <button type="button" class="btn btn-secondary" @click="emit('cancel')">Cancel</button>
         <button
           type="button"
-          class="rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white shadow hover:bg-accent-2 disabled:opacity-50"
+          class="btn btn-primary"
           :disabled="saving"
           @click="save"
         >
-          {{ saving ? "Saving…" : "Save item" }}
+          {{ saving ? "Saving…" : "Save" }}
         </button>
       </div>
     </div>
   </div>
+  </Transition>
 </template>

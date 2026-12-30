@@ -10,13 +10,13 @@ export interface StrengthResult {
 
 export function assessPassword(password: string): StrengthResult {
   const checks = [
-    { label: "At least 12 characters", passed: password.length >= 12 },
-    { label: "At least 16 characters", passed: password.length >= 16 },
-    { label: "Mixes upper and lower case", passed: /[a-z]/.test(password) && /[A-Z]/.test(password) },
-    { label: "Contains a number", passed: /[0-9]/.test(password) },
-    { label: "Contains a symbol", passed: /[^A-Za-z0-9]/.test(password) },
+    { label: "12+ characters", passed: password.length >= 12 },
+    { label: "16+ characters", passed: password.length >= 16 },
+    { label: "Upper + lower case", passed: /[a-z]/.test(password) && /[A-Z]/.test(password) },
+    { label: "Has a number", passed: /[0-9]/.test(password) },
+    { label: "Has a symbol", passed: /[^A-Za-z0-9]/.test(password) },
     {
-      label: "No common pattern (123, abc, qwerty…)",
+      label: "No common pattern",
       passed: password.length > 0 && !/(123|abc|qwerty|password|letmein)/i.test(password),
     },
   ];

@@ -215,3 +215,18 @@ export async function tauriImportBackup(source: string): Promise<number> {
 export async function tauriAppInfo(): Promise<{ version: string; platform: string }> {
   return invoke("app_info");
 }
+
+export interface ImportResult {
+  added: number;
+  skipped: number;
+  warnings: string[];
+  revision: number;
+}
+
+export async function tauriImportFile(source: string, passphrase?: string): Promise<ImportResult> {
+  return invoke<ImportResult>("import_file", { source, passphrase: passphrase ?? null });
+}
+
+export async function tauriImportTotpText(text: string): Promise<ImportResult> {
+  return invoke<ImportResult>("import_totp_text_cmd", { text });
+}

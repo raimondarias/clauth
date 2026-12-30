@@ -93,7 +93,7 @@ function downloadRecovery() {
         <Logo :size="44" :show-wordmark="false" />
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-zinc-50">Clauth</h1>
-          <p class="mt-1 text-sm text-zinc-400">Passwords &amp; two-factor authentication,<br />encrypted end to end.</p>
+          <p class="mt-1 text-sm text-zinc-400">Passwords &amp; 2FA in one encrypted vault.</p>
         </div>
       </div>
 
@@ -108,10 +108,10 @@ function downloadRecovery() {
         <p class="mt-1 text-sm text-zinc-500">
           {{
             isCreate
-              ? "Your master password never leaves this device. There is no account and no way back in without it."
+              ? "One password for everything. No account, no way back without it."
               : mode === "recovery"
-                ? "Enter the recovery code you saved when creating the vault. You will set a new master password next."
-                : "Enter your master password. Everything is decrypted locally — no server is involved."
+                ? "Enter your recovery code. You will set a new password next."
+                : "Decrypted on this device only."
           }}
         </p>
 
@@ -124,7 +124,7 @@ function downloadRecovery() {
               :label="isCreate ? 'Master password' : 'Master password'"
               placeholder="Master password"
               autocomplete="current-password"
-              :hint="isCreate ? 'A long passphrase works well, e.g. correct-horse-battery-staple.' : undefined"
+              :hint="isCreate ? 'A passphrase works best, e.g. correct-horse-battery-staple.' : undefined"
             />
             <StrengthMeter v-if="isCreate" :password="password" show-checks />
             <div v-if="isCreate">
@@ -133,11 +133,12 @@ function downloadRecovery() {
           </template>
 
           <div v-else>
-            <label class="mb-1.5 block text-xs font-medium tracking-wide text-zinc-400 uppercase">Recovery code</label>
+            <label class="field-label" for="recovery-input">Recovery code</label>
             <textarea
+              id="recovery-input"
               v-model="recoveryInput"
               rows="3"
-              class="w-full rounded-lg border border-line bg-panel-2 px-3 py-2.5 font-mono text-sm tracking-wider text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+              class="field field-mono tracking-wider"
               placeholder="XXXX-XXXX-XXXX-…"
               autocomplete="off"
               spellcheck="false"
@@ -147,7 +148,7 @@ function downloadRecovery() {
 
         <button
           type="submit"
-          class="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white shadow-lg shadow-accent/25 transition hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
+          class="btn btn-primary mt-6 w-full rounded-xl px-4 py-3 shadow-lg shadow-accent/25"
           :disabled="!canSubmit"
         >
           <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" />
@@ -158,15 +159,15 @@ function downloadRecovery() {
         <div v-if="!isCreate" class="mt-4 flex items-center justify-between gap-3">
           <button
             type="button"
-            class="text-sm text-accent-2 hover:text-white"
+            class="text-sm text-accent-2 transition-colors duration-150 hover:text-white"
             @click="mode = mode === 'unlock' ? 'recovery' : 'unlock'; error = ''"
           >
-            {{ mode === "unlock" ? "Use recovery code instead" : "Back to master password" }}
+            {{ mode === "unlock" ? "Use recovery code" : "Use master password" }}
           </button>
           <button
             type="button"
             disabled
-            title="Biometric unlock arrives with the mobile builds (platform keystore). Your master password always works."
+            title="Fingerprint unlock. Coming soon."
             class="flex items-center gap-1.5 text-sm text-zinc-500"
           >
             <Fingerprint class="h-4 w-4" /> Biometrics
@@ -175,25 +176,26 @@ function downloadRecovery() {
 
         <p v-if="vault.mode === 'demo'" class="mt-5 flex gap-2 rounded-lg border border-amber2/30 bg-amber2/10 px-3 py-2.5 text-xs text-amber2">
           <TriangleAlert class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Browser demo mode: sample data in memory only. Install the desktop app for encrypted storage.
+          Demo mode. Sample data only.
         </p>
       </form>
 
       <p class="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-600">
         <ShieldCheck class="h-3.5 w-3.5" />
-        Argon2id + XChaCha20-Poly1305 · Your vault is encrypted before it ever touches disk or cloud.
+        Encrypted before it touches disk or cloud.
       </p>
     </div>
 
     <!-- One-time recovery code sheet -->
+    <Transition name="modal">
     <div v-if="vault.recoveryCode" class="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4">
-      <div class="anim-pop w-full max-w-md rounded-t-2xl border border-line-2 bg-panel p-6 shadow-2xl sm:rounded-2xl">
+      <div class="modal-card w-full max-w-md rounded-t-2xl border border-line-2 bg-panel p-6 shadow-pop sm:rounded-2xl">
         <div class="flex items-start gap-3">
           <span class="rounded-xl bg-amber2/15 p-2.5 text-amber2"><KeyRound class="h-5 w-5" /></span>
           <div>
             <h2 class="text-base font-semibold text-zinc-50">Save your recovery code</h2>
             <p class="mt-0.5 text-sm text-zinc-400">
-              This is the <strong class="text-zinc-200">only</strong> way back in if you forget your master password. We cannot recover it for you — write it down or save the file somewhere safe and offline.
+              The <strong class="text-zinc-200">only</strong> way back in without your password. Save it offline.
             </p>
           </div>
         </div>
@@ -203,27 +205,28 @@ function downloadRecovery() {
         </div>
 
         <div class="mt-3 flex gap-2">
-          <button class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-line-2 bg-panel-3 px-3 py-2.5 text-sm text-zinc-200 hover:border-accent" @click="copyText(vault.recoveryCode!, 'Recovery code copied')">
+          <button class="btn btn-secondary flex-1" @click="copyText(vault.recoveryCode!, 'Copied')">
             <Copy class="h-4 w-4" /> Copy
           </button>
-          <button class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-line-2 bg-panel-3 px-3 py-2.5 text-sm text-zinc-200 hover:border-accent" @click="downloadRecovery">
-            <Download class="h-4 w-4" /> Download .txt
+          <button class="btn btn-secondary flex-1" @click="downloadRecovery">
+            <Download class="h-4 w-4" /> Download
           </button>
         </div>
 
         <label class="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-zinc-300">
-          <input v-model="acknowledged" type="checkbox" class="mt-0.5 h-4 w-4 rounded accent-[#6e6bf2]" />
-          I saved my recovery code somewhere safe
+          <input v-model="acknowledged" type="checkbox" class="checkbox mt-0.5" />
+          I saved it somewhere safe
         </label>
 
         <button
-          class="mt-5 w-full rounded-xl bg-accent px-4 py-3 text-sm font-medium text-white shadow hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
+          class="btn btn-primary mt-5 w-full rounded-xl px-4 py-3"
           :disabled="!acknowledged"
           @click="vault.dismissRecoveryCode()"
         >
-          Continue to my vault
+          Continue
         </button>
       </div>
     </div>
+    </Transition>
   </div>
 </template>

@@ -34,6 +34,8 @@ pub struct VaultItem {
     pub url: Option<String>,
     /// Card-only fields.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cardholder_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_expiry: Option<String>,
@@ -65,6 +67,7 @@ impl VaultItem {
             username: None,
             password: None,
             url: None,
+            cardholder_name: None,
             card_number: None,
             card_expiry: None,
             card_cvc: None,
@@ -152,6 +155,9 @@ impl VaultData {
             if item.card_number.is_none() {
                 item.card_number = existing.card_number.take();
             }
+            if item.cardholder_name.is_none() {
+                item.cardholder_name = existing.cardholder_name.take();
+            }
             if item.card_cvc.is_none() {
                 item.card_cvc = existing.card_cvc.take();
             }
@@ -236,6 +242,9 @@ impl VaultData {
                 if item.card_number.is_none() {
                     item.card_number = old.card_number.clone();
                 }
+                if item.cardholder_name.is_none() {
+                    item.cardholder_name = old.cardholder_name.clone();
+                }
                 if item.card_cvc.is_none() {
                     item.card_cvc = old.card_cvc.clone();
                 }
@@ -264,6 +273,16 @@ pub fn now_unix() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// `now`, or `fallback` when the system clock reads 0 (tests).
+pub fn now_unix_at(fallback: u64) -> u64 {
+    let now = now_unix();
+    if now == 0 {
+        fallback
+    } else {
+        now
+    }
 }
 
 /// Case-insensitive substring search over non-secret metadata only.

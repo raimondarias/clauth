@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import {
   isTauri,
+  tauriImportFile,
+  tauriImportTotpText,
   tauriCreate,
   tauriExportBackup,
   tauriGeneratePassphrase,
@@ -20,7 +22,7 @@ import {
 } from "@/lib/api";
 import { seedDemoItems } from "@/lib/demo";
 import { generatePassphraseLocal, generatePasswordLocal, estimateEntropyBits } from "@/lib/generator";
-import { parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
+import { parseGoogleMigration, parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
 import { toast } from "@/lib/toast";
 import type {
   ItemKind,
@@ -265,6 +267,69 @@ export const useVaultStore = defineStore("vault", () => {
     return estimateEntropyBits(password);
   }
 
+  async function importFromFile(passphrase?: string): Promise<{ added: number; skipped: number; warnings: string[] }> {
+    if (mode === "tauri") {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        title: "Import passwords / Proton Pass export",
+        multiple: false,
+        filters: [
+          { name: "Proton Pass ZIP / CSV", extensions: ["zip", "csv"] },
+          { name: "All files", extensions: ["*"] },
+        ],
+      });
+      if (!selected || typeof selected !== "string") return { added: 0, skipped: 0, warnings: [] };
+      const result = await tauriImportFile(selected, passphrase);
+      revision.value = result.revision;
+      await loadItems();
+      toast(`Imported ${result.added} item${result.added === 1 ? "" : "s"}`, "success");
+      return result;
+    }
+    toast("File import works in the desktop/mobile app", "info");
+    return { added: 0, skipped: 0, warnings: [] };
+  }
+
+  async function importTotpText(text: string): Promise<{ added: number; skipped: number; warnings: string[] }> {
+    if (mode === "tauri") {
+      const result = await tauriImportTotpText(text);
+      revision.value = result.revision;
+      await loadItems();
+      toast(`Imported ${result.added} code${result.added === 1 ? "" : "s"}`, "success");
+      return result;
+    }
+    // Demo: parse otpauth / migration lines into sample items.
+    const added: VaultItem[] = [];
+    const warnings: string[] = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line) continue;
+      try {
+        const cfgs = line.startsWith("otpauth-migration://")
+          ? parseGoogleMigration(line)
+          : [parseOtpauthUri(line)];
+        for (const cfg of cfgs) {
+          added.push({
+            id: newId(),
+            kind: "totp",
+            title: cfg.issuer || "Authenticator",
+            tags: [],
+            favorite: false,
+            hasPassword: false,
+            hasTotp: true,
+            createdAt: nowSeconds(),
+            updatedAt: nowSeconds(),
+            totp: cfg,
+          });
+        }
+      } catch (e) {
+        warnings.push(errMessage(e));
+      }
+    }
+    for (const it of added) items.value.push(it);
+    if (added.length) toast(`Imported ${added.length} code${added.length === 1 ? "" : "s"}`, "success");
+    return { added: added.length, skipped: 0, warnings };
+  }
+
   async function exportBackup(): Promise<void> {
     if (mode === "tauri") {
       const { save } = await import("@tauri-apps/plugin-dialog");
@@ -346,6 +411,8 @@ export const useVaultStore = defineStore("vault", () => {
     generatePassword,
     generatePassphrase,
     entropy,
+    importFromFile,
+    importTotpText,
     exportBackup,
     importBackup,
     dismissRecoveryCode: () => {

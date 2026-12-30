@@ -8,7 +8,9 @@ are in **English**.
 ## Layout
 
 - `crates/clauth-core/` — pure Rust: Argon2id KDF, XChaCha20-Poly1305
-  envelope, vault model, TOTP, generator. **No platform/OS code here.**
+  envelope, vault model, TOTP, generator, importers (`import.rs`:
+  Proton Pass CSV/ZIP/PGP-ZIP, generic CSV, Google Authenticator
+  migration URIs). **No platform/OS code here.**
 - `src-tauri/` — Tauri commands + app state only. Same `lib.rs` for
   desktop and mobile (`mobile_entry_point`).
 - `src/` — Vue 3 + TS + Tailwind. `stores/vault.ts` is the single
@@ -34,7 +36,7 @@ are in **English**.
 ## Commands
 
 ```bash
-cargo test -p clauth-core     # 27 unit + 2 e2e tests (RFC vectors included)
+cargo test -p clauth-core     # 35 unit + 3 e2e tests (RFC vectors, PGP fixture, importers)
 cargo clippy -p clauth-core --all-targets
 npm run typecheck && npm run build
 npm run tauri:dev             # desktop app
@@ -47,5 +49,4 @@ Rust ≥ 1.92, Node ≥ 20. Tauri prerequisites per platform:
 ## Roadmap order
 
 Biometric unlock (keystore-wrapped DEK) → Drive/iCloud sync
-(`docs/SYNC.md`) → QR enrollment → importers (Proton Pass, Google
-Authenticator) → browser extensions/autofill.
+(`docs/SYNC.md`) → camera QR scanner → browser extensions/autofill.

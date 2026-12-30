@@ -221,23 +221,23 @@ function formatTotp(code: string): string {
       <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <SearchX v-if="ui.query" class="h-8 w-8 text-zinc-600" />
         <p class="text-sm text-zinc-400">
-          {{ ui.query ? `No items match “${ui.query}”.` : inTrash ? "Trash is empty." : "This vault is empty." }}
+          {{ ui.query ? `No results for “${ui.query}”.` : inTrash ? "Trash is empty." : "Vault is empty." }}
         </p>
-        <p v-if="!ui.query && !inTrash" class="text-xs text-zinc-600">Add your first login, card, note or 2FA code with “New item”.</p>
+        <p v-if="!ui.query && !inTrash" class="text-xs text-zinc-600">Add a login, card, note or 2FA code.</p>
         <button
           v-if="!ui.query && !inTrash"
-          class="mt-1 flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-accent-2"
+          class="btn btn-primary mt-1"
           @click="ui.openEditor({ item: null, kind: 'login' })"
         >
-          <Plus class="h-4 w-4" /> Add an item
+          <Plus class="h-4 w-4" /> Add item
         </button>
       </div>
 
       <ul v-else class="min-h-0 flex-1 overflow-y-auto p-2">
         <li v-for="item in filtered" :key="item.id">
           <button
-            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition"
-            :class="selected?.id === item.id ? 'bg-panel-3' : 'hover:bg-panel-2'"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ease-out active:scale-[0.99]"
+            :class="selected?.id === item.id ? 'bg-panel-3 shadow-lift' : 'hover:bg-panel-2'"
             @click="selectedId = item.id"
           >
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" :class="kindMeta[item.kind].bg">
@@ -260,7 +260,7 @@ function formatTotp(code: string): string {
     <section class="min-h-0 min-w-0 flex-1 overflow-y-auto" :class="selectedId ? 'block' : 'hidden md:block'" aria-label="Item details">
       <div v-if="!selected" class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
         <KeyRound class="h-10 w-10 text-zinc-700" />
-        <p class="text-sm text-zinc-500">Select an item to see its details.</p>
+        <p class="text-sm text-zinc-500">Select an item.</p>
       </div>
 
       <div v-else class="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-6">
@@ -277,18 +277,18 @@ function formatTotp(code: string): string {
             <p class="mt-0.5 truncate text-sm text-zinc-500">{{ subtitle(selected) }}</p>
           </div>
           <div class="flex shrink-0 items-center gap-1">
-            <button class="rounded-lg p-2 text-zinc-400 hover:bg-panel-3 hover:text-zinc-100" :title="selected.favorite ? 'Remove from favorites' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
-              <Star class="h-4.5 w-4.5" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
+            <button class="icon-btn" :title="selected.favorite ? 'Favorite' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
+              <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
             </button>
-            <button v-if="!selected.deletedAt" class="rounded-lg p-2 text-zinc-400 hover:bg-panel-3 hover:text-zinc-100" title="Edit item" @click="ui.openEditor({ item: selected })">
+            <button v-if="!selected.deletedAt" class="icon-btn" title="Edit" @click="ui.openEditor({ item: selected })">
               <Pencil class="h-4.5 w-4.5" />
             </button>
           </div>
         </div>
 
         <div v-if="selected.deletedAt" class="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber2/30 bg-amber2/10 px-4 py-3 text-sm text-amber2">
-          <Trash2 class="h-4 w-4" /> This item is in the trash.
-          <button class="ml-auto flex items-center gap-1.5 rounded-lg border border-amber2/40 px-2.5 py-1.5 text-xs font-medium hover:bg-amber2/20" @click="vault.restoreItem(selected.id)">
+          <Trash2 class="h-4 w-4" /> In trash.
+          <button class="btn btn-secondary btn-sm ml-auto" @click="vault.restoreItem(selected.id)">
             <RotateCcw class="h-3.5 w-3.5" /> Restore
           </button>
         </div>
@@ -298,7 +298,7 @@ function formatTotp(code: string): string {
           <div v-if="selected.username" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
             <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Username</dt>
             <dd class="min-w-0 flex-1 truncate text-sm text-zinc-100">{{ selected.username }}</dd>
-            <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Copy username" @click="copySecret(selected, 'username')"><Copy class="h-4 w-4" /></button>
+            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'username')"><Copy class="h-4 w-4" /></button>
           </div>
 
           <div v-if="selected.hasPassword && selected.kind === 'login'" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
@@ -306,25 +306,25 @@ function formatTotp(code: string): string {
             <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">
               {{ revealedPassword && revealed[selected.id] ? revealed[selected.id] : "••••••••••••" }}
             </dd>
-            <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" :title="revealedPassword ? 'Hide password' : 'Reveal password'" @click="toggleRevealPassword">
+            <button class="icon-btn" :title="revealedPassword ? 'Hide password' : 'Reveal password'" @click="toggleRevealPassword">
               <EyeOff v-if="revealedPassword" class="h-4 w-4" />
               <Eye v-else class="h-4 w-4" />
             </button>
-            <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Copy password" @click="copySecret(selected, 'password')"><Copy class="h-4 w-4" /></button>
+            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'password')"><Copy class="h-4 w-4" /></button>
           </div>
 
           <div v-if="selected.url" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
             <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Website</dt>
             <dd class="min-w-0 flex-1 truncate text-sm text-accent-2">{{ selected.url }}</dd>
-            <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Open website" @click="openUrl(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
-            <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Copy URL" @click="copySecret(selected, 'url')"><Copy class="h-4 w-4" /></button>
+            <button class="icon-btn" title="Open" @click="openUrl(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
+            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'url')"><Copy class="h-4 w-4" /></button>
           </div>
 
           <template v-if="selected.kind === 'card'">
             <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Number</dt>
               <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">•••• •••• •••• {{ (selected.cardExpiry ? '' : '') }}{{ revealed[`card:${selected.id}`] ? revealed[`card:${selected.id}`].slice(-4) : "••••" }}</dd>
-              <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
+              <button class="icon-btn" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
             </div>
             <div v-if="selected.cardExpiry" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Expiry</dt>
@@ -333,7 +333,7 @@ function formatTotp(code: string): string {
             <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">CVC</dt>
               <dd class="flex-1 font-mono text-sm text-zinc-100">•••</dd>
-              <button class="rounded-md p-1.5 text-zinc-500 hover:bg-panel-3 hover:text-zinc-200" title="Copy CVC" @click="copySecret(selected, 'cardCvc')"><Copy class="h-4 w-4" /></button>
+              <button class="icon-btn" title="Copy CVC" @click="copySecret(selected, 'cardCvc')"><Copy class="h-4 w-4" /></button>
             </div>
           </template>
 
@@ -353,11 +353,11 @@ function formatTotp(code: string): string {
             <p class="text-xs font-medium tracking-wide text-mint uppercase">One-time code</p>
             <p v-if="totpDisplay" class="totp-digit mt-0.5 font-mono text-2xl font-semibold text-zinc-50">
               {{ formatTotp(totpDisplay.code) }}
-              <span class="ml-2 align-middle text-xs font-normal text-zinc-500">refresh in {{ totpDisplay.remainingSecs }}s</span>
+              <span class="ml-2 align-middle text-xs font-normal text-zinc-500">{{ totpDisplay.remainingSecs }}s left</span>
             </p>
-            <p v-else class="mt-0.5 text-sm text-zinc-500">Computing code…</p>
+            <p v-else class="mt-0.5 text-sm text-zinc-500">Loading…</p>
           </div>
-          <button v-if="totpDisplay" class="shrink-0 rounded-lg border border-line-2 bg-panel px-3 py-2 text-sm text-zinc-100 hover:border-accent" @click="copyText(totpDisplay.code, 'Code copied')">Copy</button>
+          <button v-if="totpDisplay" class="btn btn-secondary btn-sm shrink-0" @click="copyText(totpDisplay.code, 'Code copied')">Copy</button>
         </div>
 
         <div v-if="selected.notes" class="mt-4 rounded-2xl border border-line bg-panel px-4 py-4">
@@ -373,7 +373,7 @@ function formatTotp(code: string): string {
         <!-- Danger zone -->
         <div class="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-5">
           <template v-if="!selected.deletedAt">
-            <button class="flex items-center gap-2 rounded-lg border border-line-2 px-3.5 py-2 text-sm text-zinc-300 hover:bg-panel-3 hover:text-rose2" @click="onTrash(selected)">
+            <button class="btn btn-secondary" @click="onTrash(selected)">
               <Trash2 class="h-4 w-4" /> Move to trash
             </button>
           </template>

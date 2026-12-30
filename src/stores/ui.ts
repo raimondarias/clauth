@@ -15,6 +15,7 @@ export const useUiStore = defineStore("ui", () => {
   /** Sidebar filter: "all" | "favorites" | "trash" | "folder:<name>" | "tag:<name>" */
   const filter = ref("all");
   const editor = ref<EditorRequest | null>(null);
+  const importOpen = ref(false);
   const searchInputEl = ref<HTMLInputElement | null>(null);
 
   function openEditor(req: Omit<EditorRequest, "key">) {
@@ -30,5 +31,5 @@ export const useUiStore = defineStore("ui", () => {
     searchInputEl.value?.select();
   }
 
-  return { query, filter, editor, searchInputEl, openEditor, closeEditor, focusSearch };
+  return { query, filter, editor, importOpen, searchInputEl, openEditor, closeEditor, focusSearch };
 });

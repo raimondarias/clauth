@@ -13,6 +13,7 @@ assumptions (that is what makes the same code runnable on Android/iOS):
 | `crypto` | Envelope format, DEK wrapping, `VaultSession` (create/unlock/save/lock, password rotation, revision AAD) |
 | `vault` | Plaintext data model (items, trash, merge-preserving-secrets, redacted views, search) |
 | `totp` | RFC 4226/6238 HOTP/TOTP, base32, `otpauth://` parsing |
+| `import` | Parsers for Proton Pass (CSV, ZIP, PGP-encrypted ZIP via rPGP), generic CSV (Chrome/Bitwarden/1Password/KeePass), Google Authenticator migration URIs (protobuf decoder), `otpauth://` / bare-secret text |
 | `generator` | CSPRNG password/passphrase generation, entropy estimate |
 | `error` | Error taxonomy (wrong-password ≡ corrupt, by design) |
 
@@ -68,6 +69,9 @@ CLI (see [MOBILE.md](MOBILE.md)).
 | `password_generate` / `passphrase_generate` / `password_entropy` | – | string/bits | Generator view |
 | `vault_export_backup` | exists | – | Writes ciphertext-only envelope to chosen path |
 | `vault_import_backup` | – | revision | Replaces local file; still needs that vault's password |
+| `import_file` | unlocked | added/skipped/warnings/revision | Reads CSV or Proton ZIP from a user-chosen path in Rust, merges items, saves immediately |
+| `import_totp_text_cmd` | unlocked | added/skipped/warnings/revision | Parses pasted 2FA lines (migration URIs, otpauth URIs, bare secrets) and saves |
+| `import_migration_uri` | – | preview report | Decodes one `otpauth-migration://` payload |
 
 ## Data flows worth knowing
 
