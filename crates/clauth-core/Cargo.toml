@@ -22,7 +22,7 @@ zeroize = { version = "1", features = ["derive"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # Used ONLY to decrypt Proton Pass PGP-encrypted ZIP exports (symmetric
 # passphrase encryption). rPGP 0.10 has no feature gates; default set only.
-pgp = "0.10"
+pgp = "0.23"
 
 [lints]
 workspace = true

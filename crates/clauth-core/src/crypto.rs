@@ -297,6 +297,33 @@ impl VaultSession {
         self.encrypt_payload()
     }
 
+    /// Checks `password` against the current master password.
+    pub fn verify_password(&self, password: &str) -> Result<()> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        let key = derive_master_key(password, &self.kdf)?;
+        let mut dek = decrypt_with(&key, &self.wrapped_master, &aad_wrap("master"))?;
+        dek.zeroize();
+        Ok(())
+    }
+
+    /// Replaces the recovery code; the previous one stops working on the
+    /// returned envelope (older backups still accept it).
+    pub fn rotate_recovery_code(&mut self) -> Result<(EncryptedVault, String)> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        if self.master_key.is_none() {
+            return Err(CoreError::InvalidInput(
+                "set a new master password first".into(),
+            ));
+        }
+        let (code, key) = generate_recovery_code();
+        self.wrapped_recovery = Some(encrypt_with(&key, &self.dek, &aad_wrap("recovery"))?);
+        Ok((self.save()?, code))
+    }
+
     pub fn lock(&mut self) {
         self.locked = true;
         self.dek.zeroize();
@@ -325,8 +352,13 @@ impl Drop for VaultSession {
     }
 }
 
-fn check_envelope(envelope: &EncryptedVault) -> Result<()> {
-    if envelope.format != FORMAT_NAME || envelope.version != ENVELOPE_VERSION {
+/// Structural check that needs no password: used before a file is allowed
+/// to replace the local vault, and again on every unlock.
+pub fn check_envelope(envelope: &EncryptedVault) -> Result<()> {
+    if envelope.format != FORMAT_NAME
+        || envelope.version != ENVELOPE_VERSION
+        || !envelope.kdf.within_limits()
+    {
         return Err(CoreError::InvalidCredentialsOrCorrupt);
     }
     Ok(())
@@ -425,6 +457,19 @@ mod tests {
             .unwrap();
         assert!(VaultSession::unlock_with_password(&env, "old-password").is_err());
         assert!(VaultSession::unlock_with_password(&env, "new-password").is_ok());
+    }
+
+    #[test]
+    fn verify_password_and_rotate_recovery_code() {
+        let (mut session, _, old_code) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        assert!(session.verify_password("pw-123456").is_ok());
+        assert!(session.verify_password("wrong").is_err());
+
+        let (envelope, new_code) = session.rotate_recovery_code().unwrap();
+        assert!(VaultSession::unlock_with_recovery(&envelope, &old_code).is_err());
+        assert!(VaultSession::unlock_with_recovery(&envelope, &new_code).is_ok());
+        assert!(VaultSession::unlock_with_password(&envelope, "pw-123456").is_ok());
     }
 
     #[test]

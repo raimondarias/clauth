@@ -92,6 +92,21 @@ impl VaultItem {
         }
     }
 
+    /// An empty string is how a caller clears a field (`None` means
+    /// "preserve"). Call after merging so blanks are not persisted.
+    fn drop_empty_fields(&mut self) {
+        for field in [
+            &mut self.password,
+            &mut self.cardholder_name,
+            &mut self.card_number,
+            &mut self.card_cvc,
+        ] {
+            if field.as_deref() == Some("") {
+                *field = None;
+            }
+        }
+    }
+
     pub fn is_trashed(&self) -> bool {
         self.deleted_at.is_some()
     }
@@ -181,6 +196,7 @@ impl VaultData {
             if item.totp.is_none() && keep_totp {
                 item.totp = existing.totp.take();
             }
+            item.drop_empty_fields();
             // Preserve creation time on edits.
             item.created_at = existing.created_at;
             *existing = item;
@@ -274,6 +290,7 @@ impl VaultData {
                 }
                 item.created_at = old.created_at;
             }
+            item.drop_empty_fields();
             merged.items.push(item);
         }
         merged
@@ -462,6 +479,26 @@ mod tests {
         incoming.items = vec![cleared];
         let merged = old.merge_preserving_secrets(incoming);
         assert_eq!(merged.items[0].password.as_deref(), Some("new-pw"));
+    }
+
+    #[test]
+    fn empty_string_clears_a_secret() {
+        let mut data = VaultData::default();
+        let mut item = VaultItem::new(ItemKind::Card, "Visa", 1);
+        item.card_number = Some("4111111111111111".into());
+        item.card_cvc = Some("123".into());
+        data.upsert(item.clone(), 1);
+
+        let mut edited = item.redacted();
+        edited.card_cvc = Some(String::new());
+        let mut incoming = data.clone();
+        incoming.items = vec![edited];
+        let merged = data.merge_preserving_secrets(incoming);
+        assert_eq!(merged.items[0].card_cvc, None);
+        assert_eq!(
+            merged.items[0].card_number.as_deref(),
+            Some("4111111111111111")
+        );
     }
 
     #[test]
