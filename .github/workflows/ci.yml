@@ -1,9 +1,9 @@
 name: CI
 
+# Never runs on ordinary commits or pull requests: the release workflow
+# calls it, and it can be started by hand.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:

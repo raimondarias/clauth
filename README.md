@@ -122,7 +122,7 @@ src/                  Vue 3 + TypeScript + Tailwind frontend
   stores/             Pinia stores (vault, settings, ui)
   lib/                Tauri bridge, demo mode, clipboard, TOTP (browser only)
 docs/                 Architecture, mobile, sync design notes
-.github/workflows/    CI (tests on Linux, Windows, macOS, Android check) and releases
+.github/workflows/    Releases, gated by CI (Linux, Windows, macOS, Android check)
 ```
 
 ## Contributing

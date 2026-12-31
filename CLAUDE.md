@@ -50,6 +50,11 @@ npm run tauri:android:dev     # needs JDK + Android SDK (docs/MOBILE.md)
 Rust ≥ 1.92, Node ≥ 20. Tauri prerequisites per platform:
 <https://v2.tauri.app/start/prerequisites/>.
 
+## Branches and CI
+
+Work on `dev`; `main` holds what gets released. CI runs only for release
+tags (`v*`) or by hand, never on ordinary commits or pull requests.
+
 ## Roadmap order
 
 Biometric unlock (keystore-wrapped DEK) → Drive/iCloud sync

@@ -4,7 +4,8 @@
 
 1. Set the same version in `Cargo.toml`, `package.json` and
    `src-tauri/tauri.conf.json`.
-2. Merge to `main` with CI green.
+2. Merge `dev` into `main`. CI does not run on ordinary commits; to check
+   before tagging, start it by hand (`gh workflow run CI --ref dev`).
 3. Tag and push:
 
    ```bash
@@ -12,7 +13,7 @@
    git push origin v0.2.0
    ```
 
-4. `.github/workflows/release.yml` builds the installers and attaches them
+4. `.github/workflows/release.yml` runs CI and, if it passes, builds the installers and attaches them
    to a **draft** release. Test them, then publish the draft.
 
 | Platform | Artifacts | Built on |
