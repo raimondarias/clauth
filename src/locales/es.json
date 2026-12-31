@@ -446,10 +446,12 @@
     "pairedBrowsers": "Navegadores emparejados",
     "setUpFor": "Configurado para {browsers}.",
     "step1": "Pulsa Conectar navegadores abajo.",
-    "step2": "Carga la carpeta {folder} del proyecto. Chrome: abre {extensions}, activa el modo de desarrollador y luego Cargar descomprimida. Firefox: abre {about} y luego Cargar complemento temporal.",
+    "step2": "Descarga {file} de la página de versiones, descomprímelo y carga esa carpeta. Chrome: abre {extensions}, activa el modo de desarrollador y luego Cargar descomprimida. Firefox: abre {about} y luego Cargar complemento temporal.",
     "step3": "Haz clic en Conectar en la extensión y permítelo aquí.",
     "title": "Extensión del navegador",
-    "worksWhile": "Funciona mientras Clauth está abierto y desbloqueado"
+    "worksWhile": "Funciona mientras Clauth está abierto y desbloqueado",
+    "fullAccess": "Buscar y copiar desde la extensión",
+    "fullAccessHint": "Los navegadores emparejados pueden listar tus inicios de sesión y copiarlos. Las contraseñas solo se rellenan en su propio sitio web."
   },
   "updates": {
     "availableToast": "Clauth {version} está disponible; consulta Ajustes",

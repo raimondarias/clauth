@@ -6,12 +6,15 @@
 //! browsers, only while unlocked, and releases a password only for a page that
 //! matches the saved website (see [`matching`]).
 
+mod actions;
 mod clients;
 mod install;
 mod matching;
 mod wire;
 
+use crate::clipboard::SecretClipboard;
 use crate::AppState;
+use clauth_core::generator::{generate_password, PasswordOptions};
 use clauth_core::totp::totp_code;
 use clauth_core::{now_unix, ItemKind, VaultSession};
 use interprocess::local_socket::{prelude::*, ListenerOptions, Name, Stream};
@@ -25,6 +28,10 @@ const APP_IDENTIFIER: &str = "io.github.raimondarias.clauth";
 /// Frontend event carrying a [`PairRequest`].
 const PAIR_REQUEST: &str = "clauth://pair-request";
 const PAIRING_TIMEOUT_SECS: u64 = 120;
+/// Frontend event: a browser added an item.
+const VAULT_CHANGED: &str = "clauth://vault-changed";
+/// Lets the extension tell an older app apart.
+const PROTOCOL: u32 = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PairRequest {
@@ -62,6 +69,55 @@ enum Request {
         url: String,
         id: uuid::Uuid,
     },
+    Search {
+        token: String,
+        query: String,
+    },
+    Copy {
+        token: String,
+        id: uuid::Uuid,
+        field: actions::Field,
+        url: Option<String>,
+        clear_after: u64,
+    },
+    Generate {
+        token: String,
+        options: PasswordOptions,
+    },
+    Save {
+        token: String,
+        url: String,
+        title: String,
+        username: String,
+        password: String,
+    },
+    Lock {
+        token: String,
+    },
+    Open {
+        token: String,
+    },
+    Unpair {
+        token: String,
+    },
+}
+
+impl Request {
+    fn token(&self) -> &str {
+        match self {
+            Request::Status { token }
+            | Request::Pair { token, .. }
+            | Request::Find { token, .. }
+            | Request::Fill { token, .. }
+            | Request::Search { token, .. }
+            | Request::Copy { token, .. }
+            | Request::Generate { token, .. }
+            | Request::Save { token, .. }
+            | Request::Lock { token }
+            | Request::Open { token }
+            | Request::Unpair { token } => token,
+        }
+    }
 }
 
 fn error(code: &str) -> Value {
@@ -123,16 +179,48 @@ fn handle(app: &AppHandle, body: &[u8]) -> Value {
         return error("unavailable");
     };
     let state = app.state::<AppState>();
+    let paired = clients::is_paired(&dir, request.token());
+    if !paired && !matches!(request, Request::Status { .. } | Request::Pair { .. }) {
+        return error("not_paired");
+    }
+    // These take the session lock themselves, or do not need it.
+    match &request {
+        Request::Open { .. } => {
+            crate::show_main_window(app);
+            return json!({ "ok": true });
+        }
+        Request::Lock { .. } => {
+            return match crate::lock_now(app) {
+                Ok(()) => {
+                    let _ = app.emit(crate::quick::LOCKED, ());
+                    json!({ "ok": true })
+                }
+                Err(_) => error("unavailable"),
+            };
+        }
+        Request::Unpair { token } => {
+            return match clients::remove(&dir, token) {
+                Ok(()) => json!({ "ok": true }),
+                Err(_) => error("unavailable"),
+            };
+        }
+        Request::Generate { options, .. } => {
+            return json!({ "ok": true, "password": generate_password(options) });
+        }
+        _ => {}
+    }
     let Ok(guard) = state.lock_session() else {
         return error("unavailable");
     };
     let session = guard.as_ref().filter(|s| !s.needs_new_password());
 
     match request {
-        Request::Status { token } => json!({
+        Request::Status { .. } => json!({
             "ok": true,
+            "version": PROTOCOL,
             "unlocked": session.is_some(),
-            "paired": clients::is_paired(&dir, &token),
+            "paired": paired,
+            "fullAccess": paired && clients::full_access(&dir),
         }),
         Request::Pair { token, browser } => {
             if !clients::is_well_formed(&token) {
@@ -171,16 +259,66 @@ fn handle(app: &AppHandle, body: &[u8]) -> Value {
             let _ = app.emit(PAIR_REQUEST, request.clone());
             json!({ "ok": true, "code": request.code })
         }
-        Request::Find { token, url } => match session {
-            _ if !clients::is_paired(&dir, &token) => error("not_paired"),
+        Request::Find { url, .. } => match session {
             None => error("locked"),
             Some(session) => find(session, &url),
         },
-        Request::Fill { token, url, id } => match session {
-            _ if !clients::is_paired(&dir, &token) => error("not_paired"),
+        Request::Fill { url, id, .. } => match session {
             None => error("locked"),
             Some(session) => fill(session, &url, id),
         },
+        Request::Search { query, .. } => match session {
+            None => error("locked"),
+            Some(_) if !clients::full_access(&dir) => error("full_access_off"),
+            Some(session) => actions::search(session, &query),
+        },
+        Request::Copy {
+            id,
+            field,
+            url,
+            clear_after,
+            ..
+        } => {
+            let Some(session) = session else {
+                return error("locked");
+            };
+            let full = clients::full_access(&dir);
+            let value = actions::secret_to_copy(session, id, field, url.as_deref(), full);
+            drop(guard);
+            let clipboard = app.state::<SecretClipboard>();
+            match value.map(|v| clipboard.copy(app, v, clear_after.clamp(10, 300))) {
+                Some(Ok(())) => json!({ "ok": true }),
+                Some(Err(_)) => error("unavailable"),
+                None => error("no_match"),
+            }
+        }
+        Request::Save {
+            url,
+            title,
+            username,
+            password,
+            ..
+        } => {
+            if session.is_none() {
+                return error("locked");
+            }
+            drop(guard);
+            let Some(item) = actions::new_login(&url, &title, &username, &password) else {
+                return error("bad_request");
+            };
+            match state.mutate(|data| data.upsert(item, now_unix())) {
+                Ok(_) => {
+                    let _ = app.emit(VAULT_CHANGED, ());
+                    json!({ "ok": true })
+                }
+                Err(_) => error("unavailable"),
+            }
+        }
+        // Answered above.
+        Request::Lock { .. }
+        | Request::Open { .. }
+        | Request::Unpair { .. }
+        | Request::Generate { .. } => error("bad_request"),
     }
 }
 
@@ -285,6 +423,8 @@ pub fn run_native_host() {
 pub struct ExtensionStatus {
     pub browsers: Vec<String>,
     pub pending: Option<PairRequest>,
+    #[serde(rename = "fullAccess")]
+    pub full_access: bool,
 }
 
 #[tauri::command(async)]
@@ -301,7 +441,16 @@ pub fn extension_status(app: AppHandle) -> Result<ExtensionStatus, String> {
     Ok(ExtensionStatus {
         browsers: clients::load(&dir).into_iter().map(|c| c.name).collect(),
         pending,
+        full_access: clients::full_access(&dir),
     })
+}
+
+/// Whether paired browsers may search and copy from the whole vault.
+#[tauri::command(async)]
+pub fn extension_set_full_access(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let dir = data_dir_of(&app).ok_or("no data directory")?;
+    app.state::<AppState>()
+        .with_session(|_| clients::set_full_access(&dir, enabled))
 }
 
 /// Sets up the installed browsers so the extension can reach the app.

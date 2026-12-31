@@ -446,10 +446,12 @@
     "pairedBrowsers": "المتصفحات المرتبطة",
     "setUpFor": "تم الإعداد لـ {browsers}.",
     "step1": "اضغط توصيل المتصفحات أدناه.",
-    "step2": "حمّل مجلد {folder} في المشروع. Chrome: افتح {extensions}، فعّل وضع المطور، ثم Load unpacked. Firefox: افتح {about}، ثم Load Temporary Add-on.",
+    "step2": "نزّل {file} من صفحة الإصدارات وفك ضغطه ثم حمّل ذلك المجلد. Chrome: افتح {extensions} وفعّل وضع المطوّر ثم «تحميل إضافة غير مضغوطة». Firefox: افتح {about} ثم «تحميل إضافة مؤقتة».",
     "step3": "انقر على Connect في الإضافة واسمح بها هنا.",
     "title": "إضافة المتصفح",
-    "worksWhile": "يعمل بينما Clauth مفتوح وغير مقفل"
+    "worksWhile": "يعمل بينما Clauth مفتوح وغير مقفل",
+    "fullAccess": "البحث والنسخ من الإضافة",
+    "fullAccessHint": "يمكن للمتصفحات المقترنة عرض بيانات دخولك ونسخها. لا تُعبأ كلمات المرور إلا في موقعها."
   },
   "updates": {
     "availableToast": "الإصدار {version} من Clauth متاح، راجع الإعدادات",

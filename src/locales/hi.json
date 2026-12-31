@@ -446,10 +446,12 @@
     "pairedBrowsers": "जोड़े गए ब्राउज़र",
     "setUpFor": "{browsers} के लिए सेट किया गया।",
     "step1": "नीचे ब्राउज़र कनेक्ट करें दबाएँ।",
-    "step2": "प्रोजेक्ट का {folder} फ़ोल्डर लोड करें। Chrome: {extensions} खोलें, डेवलपर मोड चालू करें, फिर Load unpacked चुनें। Firefox: {about} खोलें, फिर Load Temporary Add-on चुनें।",
+    "step2": "रिलीज़ पेज से {file} डाउनलोड करें, अनज़िप करें और वह फ़ोल्डर लोड करें। Chrome: {extensions} खोलें, डेवलपर मोड चालू करें, फिर “Load unpacked” चुनें। Firefox: {about} खोलें, फिर “Load Temporary Add-on” चुनें।",
     "step3": "एक्सटेंशन में Connect पर क्लिक करें और यहाँ अनुमति दें।",
     "title": "ब्राउज़र एक्सटेंशन",
-    "worksWhile": "जब Clauth खुला और अनलॉक हो तब काम करता है"
+    "worksWhile": "जब Clauth खुला और अनलॉक हो तब काम करता है",
+    "fullAccess": "एक्सटेंशन से खोजें और कॉपी करें",
+    "fullAccessHint": "जोड़े गए ब्राउज़र आपके लॉगिन देख और कॉपी कर सकते हैं। पासवर्ड केवल अपनी ही वेबसाइट पर भरे जाते हैं।"
   },
   "updates": {
     "availableToast": "Clauth {version} उपलब्ध है, सेटिंग्स देखें",

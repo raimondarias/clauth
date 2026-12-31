@@ -110,6 +110,8 @@ export interface PairRequest {
 export interface ExtensionStatus {
   browsers: string[];
   pending: PairRequest | null;
+  /** Paired browsers may search and copy from the whole vault. */
+  fullAccess: boolean;
 }
 
 export interface GoogleStatus {

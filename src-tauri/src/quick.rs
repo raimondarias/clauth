@@ -10,7 +10,7 @@ use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 /// Frontend event: open the quick search palette.
 const QUICK_SEARCH: &str = "clauth://quick-search";
 /// Frontend event: the backend locked the vault.
-const LOCKED: &str = "clauth://locked";
+pub(crate) const LOCKED: &str = "clauth://locked";
 
 #[derive(Default)]
 pub struct CloseToTray(AtomicBool);

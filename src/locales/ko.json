@@ -446,10 +446,12 @@
     "pairedBrowsers": "연결된 브라우저",
     "setUpFor": "{browsers}용으로 설정했습니다.",
     "step1": "아래의 브라우저 연결을 누르세요.",
-    "step2": "프로젝트의 {folder} 폴더를 불러오세요. Chrome: {extensions}을 열고 개발자 모드를 켠 다음 압축해제된 확장 프로그램을 로드합니다. Firefox: {about}을 열고 임시 부가 기능 로드를 선택합니다.",
+    "step2": "릴리스 페이지에서 {file} 파일을 내려받아 압축을 풀고 그 폴더를 불러오세요. Chrome: {extensions}를 열고 개발자 모드를 켠 뒤 ‘압축해제된 확장 프로그램을 로드’. Firefox: {about}을 열고 ‘임시 부가 기능 로드’.",
     "step3": "확장 프로그램에서 Connect를 클릭하고 여기에서 허용하세요.",
     "title": "브라우저 확장 프로그램",
-    "worksWhile": "Clauth가 열려 있고 잠금 해제되어 있는 동안 작동합니다"
+    "worksWhile": "Clauth가 열려 있고 잠금 해제되어 있는 동안 작동합니다",
+    "fullAccess": "확장 프로그램에서 검색 및 복사",
+    "fullAccessHint": "연결된 브라우저는 로그인 목록을 보고 복사할 수 있습니다. 비밀번호는 해당 웹사이트에서만 채워집니다."
   },
   "updates": {
     "availableToast": "Clauth {version}을(를) 사용할 수 있습니다. 설정을 확인하세요",

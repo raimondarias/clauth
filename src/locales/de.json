@@ -446,10 +446,12 @@
     "pairedBrowsers": "Verbundene Browser",
     "setUpFor": "Eingerichtet für {browsers}.",
     "step1": "Klicken Sie unten auf Browser verbinden.",
-    "step2": "Laden Sie den Ordner {folder} des Projekts. Chrome: Öffnen Sie {extensions}, aktivieren Sie den Entwicklermodus und klicken Sie dann auf Entpackte Erweiterung laden. Firefox: Öffnen Sie {about} und klicken Sie dann auf Temporäres Add-on laden.",
+    "step2": "Lade {file} von der Releases-Seite, entpacke es und lade diesen Ordner. Chrome: öffne {extensions}, aktiviere den Entwicklermodus und wähle Entpackte Erweiterung laden. Firefox: öffne {about} und wähle Temporäres Add-on laden.",
     "step3": "Klicken Sie in der Erweiterung auf Verbinden und erlauben Sie sie hier.",
     "title": "Browser-Erweiterung",
-    "worksWhile": "Funktioniert, solange Clauth geöffnet und entsperrt ist"
+    "worksWhile": "Funktioniert, solange Clauth geöffnet und entsperrt ist",
+    "fullAccess": "In der Erweiterung suchen und kopieren",
+    "fullAccessHint": "Gekoppelte Browser können deine Anmeldungen auflisten und kopieren. Passwörter werden nur auf ihrer eigenen Website ausgefüllt."
   },
   "updates": {
     "availableToast": "Clauth {version} ist verfügbar, siehe Einstellungen",

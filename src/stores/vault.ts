@@ -21,6 +21,7 @@ import {
   tauriBiometricStatus,
   tauriExtensionConnect,
   tauriExtensionDisconnect,
+  tauriExtensionSetFullAccess,
   tauriExtensionPairDecide,
   tauriExtensionStatus,
   tauriPasswordHealth,
@@ -109,6 +110,7 @@ export const useVaultStore = defineStore("vault", () => {
   let demoBiometric = false;
   let demoBackup: AutoBackupStatus = { folder: null, last_success: null, last_error: null };
   let demoBrowsers: string[] = [];
+  let demoFullAccess = true;
 
   async function refreshStatus() {
     if (mode === "tauri") {
@@ -749,7 +751,7 @@ export const useVaultStore = defineStore("vault", () => {
   }
 
   async function extensionStatus(): Promise<ExtensionStatus> {
-    return mode === "tauri" ? tauriExtensionStatus() : { browsers: [...demoBrowsers], pending: null };
+    return mode === "tauri" ? tauriExtensionStatus() : { browsers: [...demoBrowsers], pending: null, fullAccess: demoFullAccess };
   }
 
   /** Returns the browsers that were set up. */
@@ -760,6 +762,11 @@ export const useVaultStore = defineStore("vault", () => {
       if (unlocked.value) pairRequest.value = { browser: "Chrome", code: "482913" };
     }, 1200);
     return ["Chrome", "Firefox"];
+  }
+
+  async function setExtensionFullAccess(enabled: boolean) {
+    if (mode === "tauri") await tauriExtensionSetFullAccess(enabled);
+    else demoFullAccess = enabled;
   }
 
   async function disconnectExtension() {
@@ -811,6 +818,7 @@ export const useVaultStore = defineStore("vault", () => {
     extensionStatus,
     connectExtension,
     disconnectExtension,
+    setExtensionFullAccess,
     checkPendingPair,
     decidePair,
     mode,

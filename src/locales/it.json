@@ -446,10 +446,12 @@
     "pairedBrowsers": "Browser associati",
     "setUpFor": "Configurato per {browsers}.",
     "step1": "Premi Collega browser qui sotto.",
-    "step2": "Carica la cartella {folder} del progetto. Chrome: apri {extensions}, attiva la modalità sviluppatore, poi Carica estensione non pacchettizzata. Firefox: apri {about}, poi Carica componente aggiuntivo temporaneo.",
+    "step2": "Scarica {file} dalla pagina delle versioni, decomprimilo e carica la cartella. Chrome: apri {extensions}, attiva la modalità sviluppatore e scegli Carica estensione non pacchettizzata. Firefox: apri {about} e scegli Carica componente temporaneo.",
     "step3": "Fai clic su Connect nell'estensione e consentilo qui.",
     "title": "Estensione del browser",
-    "worksWhile": "Funziona mentre Clauth è aperto e sbloccato"
+    "worksWhile": "Funziona mentre Clauth è aperto e sbloccato",
+    "fullAccess": "Cerca e copia dall’estensione",
+    "fullAccessHint": "I browser abbinati possono elencare i tuoi accessi e copiarli. Le password vengono compilate solo sul loro sito."
   },
   "updates": {
     "availableToast": "Clauth {version} è disponibile, vedi Impostazioni",

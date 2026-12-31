@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Puzzle } from "lucide-vue-next";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import Switch from "./Switch.vue";
 import { useVaultStore } from "@/stores/vault";
 import { toast } from "@/lib/toast";
 
@@ -13,10 +14,13 @@ const paired = ref<string[]>([]);
 const connected = ref<string[] | null>(null);
 const working = ref(false);
 const confirmDisconnect = ref(false);
+const fullAccess = ref(true);
 
 async function refresh() {
   try {
-    paired.value = (await vault.extensionStatus()).browsers;
+    const status = await vault.extensionStatus();
+    paired.value = status.browsers;
+    fullAccess.value = status.fullAccess;
   } catch (e) {
     toast(vault.errMessage(e), "error");
   }
@@ -30,6 +34,15 @@ async function onConnect() {
     toast(vault.errMessage(e), "error");
   } finally {
     working.value = false;
+  }
+}
+
+async function onFullAccess(enabled: boolean) {
+  try {
+    await vault.setExtensionFullAccess(enabled);
+    fullAccess.value = enabled;
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
   }
 }
 
@@ -72,7 +85,7 @@ watch(
             <li>{{ t("extension.step1") }}</li>
             <li>
               <i18n-t keypath="extension.step2">
-                <template #folder><span class="font-mono text-zinc-200">extension/</span></template>
+                <template #file><span class="font-mono break-all text-zinc-200">Clauth-extension.zip</span></template>
                 <template #extensions><span class="font-mono break-all text-zinc-200">chrome://extensions</span></template>
                 <template #about><span class="font-mono break-all text-zinc-200">about:debugging</span></template>
               </i18n-t>
@@ -84,6 +97,14 @@ watch(
           <p v-if="connected" class="text-[13px] text-zinc-400" role="status">
             {{ connected.length ? t("extension.setUpFor", { browsers: connected.join(", ") }) : t("extension.noBrowsers") }}
           </p>
+
+          <div class="flex items-center gap-3 border-t border-line pt-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-[13px] font-medium text-zinc-300">{{ t("extension.fullAccess") }}</p>
+              <p class="text-[13px] text-zinc-500">{{ t("extension.fullAccessHint") }}</p>
+            </div>
+            <Switch :model-value="fullAccess" :label="t('extension.fullAccess')" @update:model-value="onFullAccess" />
+          </div>
 
           <div v-if="paired.length" class="border-t border-line pt-3">
             <p class="text-[13px] font-medium text-zinc-300">{{ t("extension.pairedBrowsers") }}</p>

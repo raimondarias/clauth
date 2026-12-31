@@ -9,8 +9,8 @@
 3. Tag and push:
 
    ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.2.1
+   git push origin v0.2.1
    ```
 
 4. `.github/workflows/release.yml` runs CI and, if it passes, builds the installers and attaches them
@@ -20,8 +20,8 @@ The browser extension is attached as `Clauth-extension-<version>.zip`. When
 building a release by hand, package and upload it too:
 
 ```bash
-git archive --format=zip -o Clauth-extension-0.2.0.zip v0.2.0:extension
-gh release upload v0.2.0 Clauth-extension-0.2.0.zip
+git archive --format=zip -o Clauth-extension-0.2.1.zip v0.2.1:extension
+gh release upload v0.2.1 Clauth-extension-0.2.1.zip
 ```
 
 | Platform | Artifacts | Built on |

@@ -735,6 +735,8 @@ pub fn run() {
             extension::extension_disconnect,
             #[cfg(desktop)]
             extension::extension_pair_decide,
+            #[cfg(desktop)]
+            extension::extension_set_full_access,
             auto_backup_status,
             auto_backup_set,
             #[cfg(desktop)]

@@ -446,10 +446,12 @@
     "pairedBrowsers": "Navegadores pareados",
     "setUpFor": "Configurado para {browsers}.",
     "step1": "Pressione Conectar navegadores abaixo.",
-    "step2": "Carregue a pasta {folder} do projeto. Chrome: abra {extensions}, ative o Modo do desenvolvedor e depois Carregar sem compactação. Firefox: abra {about} e depois Carregar add-on temporário.",
+    "step2": "Baixe {file} na página de versões, descompacte e carregue essa pasta. Chrome: abra {extensions}, ative o modo do desenvolvedor e use Carregar sem compactação. Firefox: abra {about} e use Carregar extensão temporária.",
     "step3": "Clique em Conectar na extensão e permita aqui.",
     "title": "Extensão do navegador",
-    "worksWhile": "Funciona enquanto o Clauth está aberto e desbloqueado"
+    "worksWhile": "Funciona enquanto o Clauth está aberto e desbloqueado",
+    "fullAccess": "Buscar e copiar pela extensão",
+    "fullAccessHint": "Os navegadores pareados podem listar seus logins e copiá-los. As senhas só são preenchidas no próprio site."
   },
   "updates": {
     "availableToast": "Clauth {version} está disponível, veja as Configurações",

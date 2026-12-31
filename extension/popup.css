@@ -11,33 +11,91 @@
 }
 :root {
   color-scheme: dark;
+  --bg: #0a0c10;
+  --card: #161a23;
+  --control: #1d222e;
+  --line: #232936;
+  --text: #e8eaf0;
+  --muted: #b0b7c6;
+  --accent: #6e6bf2;
+  --ring: #8f8bf7;
+  --danger: #c93c52;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --card: #f2f3f7;
+  --control: #e6e8f0;
+  --line: #dfe2ea;
+  --text: #171a22;
+  --muted: #555d6e;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --card: #f2f3f7;
+    --control: #e6e8f0;
+    --line: #dfe2ea;
+    --text: #171a22;
+    --muted: #555d6e;
+  }
+}
+[hidden] {
+  display: none !important;
 }
 body {
-  width: 320px;
+  width: 360px;
+  min-height: 160px;
   margin: 0;
-  background: #0a0c10;
-  color: #e8eaf0;
+  background: var(--bg);
+  color: var(--text);
   font: 14px/1.45 "Geist", system-ui, sans-serif;
 }
 header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
-  border-bottom: 1px solid #232936;
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+nav {
+  display: flex;
+  gap: 4px;
+  padding: 8px 8px 0;
+}
+nav button {
+  flex: 1;
+  padding: 6px 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+nav button[aria-selected="true"] {
+  background: var(--control);
+  color: var(--text);
 }
 main {
   padding: 12px;
 }
 p {
   margin: 4px 4px 12px;
-  color: #c4c9d6;
+  color: var(--muted);
 }
 button {
   border: 0;
   border-radius: 10px;
-  background: #6e6bf2;
+  background: var(--accent);
   color: #fff;
   font: inherit;
   font-weight: 500;
@@ -47,39 +105,140 @@ button {
 button:hover {
   filter: brightness(1.1);
 }
-button:focus-visible {
-  outline: 2px solid #8f8bf7;
+:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 button.wide {
   width: 100%;
 }
+button.small {
+  padding: 6px 10px;
+  font-size: 13px;
+}
 button.quiet {
-  background: #1d222e;
+  background: var(--control);
+  color: var(--text);
+}
+button.danger {
+  background: var(--danger);
+}
+button.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+button.icon:hover {
+  background: var(--control);
+  color: var(--text);
+}
+svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.list {
+  max-height: 340px;
+  margin-top: 10px;
+  overflow-y: auto;
 }
 .item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
-  margin-bottom: 8px;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 6px;
   border-radius: 12px;
-  background: #161a23;
+  background: var(--card);
 }
-.item div {
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--control);
+  font-weight: 600;
+}
+.names {
   flex: 1;
   min-width: 0;
 }
-.item strong,
-.item span {
+.names strong,
+.names span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.item span {
-  color: #b0b7c6;
+.names span {
+  color: var(--muted);
   font-size: 12px;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+input:not([type="checkbox"], [type="range"]),
+select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+input[type="checkbox"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+input[type="range"] {
+  width: 100%;
+  margin: 0 0 8px;
+}
+.field {
+  display: block;
+  margin-bottom: 10px;
+}
+.field span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.check {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 2px;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.buttons button {
+  flex: 1;
+}
+.secret {
+  display: block;
+  min-height: 2.9em;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--card);
+  font: 15px/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
 }
 .code {
   display: block;
@@ -87,4 +246,20 @@ button.quiet {
   text-align: center;
   font: 600 28px/1 ui-monospace, monospace;
   letter-spacing: 0.12em;
+}
+.version {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12px;
+}
+#toast {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  text-align: center;
 }

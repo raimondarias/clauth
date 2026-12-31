@@ -446,10 +446,12 @@
     "pairedBrowsers": "已配对的浏览器",
     "setUpFor": "已为 {browsers} 完成设置。",
     "step1": "点击下方的“连接浏览器”。",
-    "step2": "加载项目的 {folder} 文件夹。Chrome：打开 {extensions}，开启开发者模式，然后选择“加载已解压的扩展程序”。Firefox：打开 {about}，然后选择“临时载入附加组件”。",
+    "step2": "从发布页面下载 {file}，解压后加载该文件夹。Chrome：打开 {extensions}，启用开发者模式，然后“加载已解压的扩展程序”。Firefox：打开 {about}，然后“临时载入附加组件”。",
     "step3": "在扩展中点击“连接”并在此处允许。",
     "title": "浏览器扩展",
-    "worksWhile": "在 Clauth 打开并解锁时可用"
+    "worksWhile": "在 Clauth 打开并解锁时可用",
+    "fullAccess": "在扩展中搜索和复制",
+    "fullAccessHint": "已配对的浏览器可以列出并复制你的登录信息。密码只会填充到对应的网站。"
   },
   "updates": {
     "availableToast": "Clauth {version} 可用，请查看设置",

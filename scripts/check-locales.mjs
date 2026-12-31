@@ -110,6 +110,26 @@ for (const [locale, flat] of Object.entries(parsed)) {
   }
 }
 
+// The browser extension ships its own, smaller set.
+const extensionDir = path.resolve(process.cwd(), "extension/locales");
+const readExtension = (file) => flatten(JSON.parse(fs.readFileSync(path.join(extensionDir, file), "utf8")));
+const extensionKeys = Object.keys(readExtension("en.json"));
+for (const locale of Object.keys(localeFiles)) {
+  let flat;
+  try {
+    flat = readExtension(`${locale}.json`);
+  } catch (e) {
+    errors.push(`extension ${locale}: unreadable (${e.message})`);
+    continue;
+  }
+  for (const key of extensionKeys) {
+    if (!flat[key]) errors.push(`extension ${locale}: missing key ${key}`);
+  }
+  for (const key of Object.keys(flat)) {
+    if (!extensionKeys.includes(key)) errors.push(`extension ${locale}: unexpected key ${key}`);
+  }
+}
+
 if (errors.length) {
   console.error(`Locale check failed (${errors.length} problem(s)):`);
   for (const error of errors.slice(0, 200)) console.error(`  - ${error}`);

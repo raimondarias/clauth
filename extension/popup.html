@@ -6,8 +6,20 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <header><img src="icons/32.png" width="20" height="20" alt="" /> Clauth</header>
+    <header>
+      <img src="icons/32.png" width="20" height="20" alt="" />
+      <h1>Clauth</h1>
+      <button type="button" id="open" class="icon" hidden></button>
+      <button type="button" id="lock" class="icon" hidden></button>
+    </header>
+    <nav id="nav" role="tablist" hidden>
+      <button type="button" role="tab" data-view="site"></button>
+      <button type="button" role="tab" data-view="search"></button>
+      <button type="button" role="tab" data-view="generator"></button>
+      <button type="button" role="tab" data-view="settings"></button>
+    </nav>
     <main id="view" aria-live="polite"></main>
+    <div id="toast" role="status" hidden></div>
     <script src="popup.js"></script>
   </body>
 </html>

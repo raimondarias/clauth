@@ -446,10 +446,12 @@
     "pairedBrowsers": "Paired browsers",
     "setUpFor": "Set up for {browsers}.",
     "step1": "Press Connect browsers below.",
-    "step2": "Load the {folder} folder of the project. Chrome: open {extensions}, turn on Developer mode, then Load unpacked. Firefox: open {about}, then Load Temporary Add-on.",
+    "step2": "Download {file} from the releases page, unzip it and load that folder. Chrome: open {extensions}, turn on Developer mode, then Load unpacked. Firefox: open {about}, then Load Temporary Add-on.",
     "step3": "Click Connect in the extension and allow it here.",
     "title": "Browser extension",
-    "worksWhile": "Works while Clauth is open and unlocked"
+    "worksWhile": "Works while Clauth is open and unlocked",
+    "fullAccess": "Search and copy from the extension",
+    "fullAccessHint": "Paired browsers can list your logins and copy them. Passwords are only filled on their own website."
   },
   "updates": {
     "availableToast": "Clauth {version} is available, see Settings",

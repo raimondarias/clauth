@@ -18,6 +18,13 @@ export function listenToBackend(router: Router) {
     if (router.currentRoute.value.name !== "unlock") await router.replace({ name: "unlock" });
   });
 
+  // The browser extension saved a new login.
+  void listen("clauth://vault-changed", async () => {
+    if (!vault.unlocked) return;
+    await vault.refreshStatus();
+    await vault.loadItems();
+  });
+
   void listen<PairRequest>("clauth://pair-request", (event) => {
     if (vault.unlocked) vault.pairRequest = event.payload;
   });

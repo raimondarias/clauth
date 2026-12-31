@@ -446,10 +446,12 @@
     "pairedBrowsers": "Navigateurs associés",
     "setUpFor": "Configuré pour {browsers}.",
     "step1": "Appuyez sur Connecter les navigateurs ci-dessous.",
-    "step2": "Chargez le dossier {folder} du projet. Chrome : ouvrez {extensions}, activez le mode Développeur, puis Chargez l’extension non empaquetée. Firefox : ouvrez {about}, puis Chargez un module temporaire.",
+    "step2": "Téléchargez {file} depuis la page des versions, décompressez-le et chargez ce dossier. Chrome : ouvrez {extensions}, activez le mode développeur puis Charger l’extension non empaquetée. Firefox : ouvrez {about} puis Charger un module temporaire.",
     "step3": "Cliquez sur Connecter dans l’extension et autorisez-la ici.",
     "title": "Extension de navigateur",
-    "worksWhile": "Fonctionne tant que Clauth est ouvert et déverrouillé"
+    "worksWhile": "Fonctionne tant que Clauth est ouvert et déverrouillé",
+    "fullAccess": "Rechercher et copier depuis l’extension",
+    "fullAccessHint": "Les navigateurs associés peuvent lister vos identifiants et les copier. Les mots de passe ne sont remplis que sur leur propre site."
   },
   "updates": {
     "availableToast": "Clauth {version} est disponible, voir les Paramètres",

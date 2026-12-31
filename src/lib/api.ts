@@ -364,6 +364,10 @@ export async function tauriExtensionConnect(): Promise<string[]> {
   return invoke<string[]>("extension_connect");
 }
 
+export async function tauriExtensionSetFullAccess(enabled: boolean): Promise<void> {
+  await invoke("extension_set_full_access", { enabled });
+}
+
 export async function tauriExtensionDisconnect(): Promise<void> {
   await invoke("extension_disconnect");
 }

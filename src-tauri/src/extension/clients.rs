@@ -67,6 +67,39 @@ pub fn add(data_dir: &Path, name: &str, token_hash: String) -> Result<(), String
     store(data_dir, &clients)
 }
 
+pub fn remove(data_dir: &Path, token: &str) -> Result<(), String> {
+    let hash = hash(token);
+    let mut clients = load(data_dir);
+    clients.retain(|c| c.token_hash != hash);
+    store(data_dir, &clients)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Options {
+    full_access: bool,
+}
+
+fn options_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("browser-options.json")
+}
+
+/// On unless the user turned it off. An unreadable file counts as off.
+pub fn full_access(data_dir: &Path) -> bool {
+    match fs::read(options_file(data_dir)) {
+        Ok(raw) => serde_json::from_slice::<Options>(&raw).is_ok_and(|o| o.full_access),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+pub fn set_full_access(data_dir: &Path, enabled: bool) -> Result<(), String> {
+    let json = serde_json::to_vec(&Options {
+        full_access: enabled,
+    })
+    .map_err(|e| e.to_string())?;
+    storage::write_atomic(&options_file(data_dir), &json)
+        .map_err(|e| format!("could not save the browser setting: {e}"))
+}
+
 pub fn remove_all(data_dir: &Path) -> Result<(), String> {
     store(data_dir, &[])
 }
