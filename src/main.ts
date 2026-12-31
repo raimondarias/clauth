@@ -5,6 +5,7 @@ import router from "./router";
 import { useSettingsStore } from "./stores/settings";
 import { useVaultStore } from "./stores/vault";
 import { listenToBackend } from "./lib/backendEvents";
+import "@fontsource-variable/geist";
 import "./assets/main.css";
 
 const app = createApp(App);

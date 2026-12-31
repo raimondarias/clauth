@@ -1,3 +1,14 @@
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  src: url("fonts/geist-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist";
+  font-weight: 100 900;
+  src: url("fonts/geist-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+20A0-20C0;
+}
 :root {
   color-scheme: dark;
 }
@@ -6,7 +17,7 @@ body {
   margin: 0;
   background: #0a0c10;
   color: #e8eaf0;
-  font: 14px/1.45 system-ui, sans-serif;
+  font: 14px/1.45 "Geist", system-ui, sans-serif;
 }
 header {
   display: flex;
@@ -21,7 +32,7 @@ main {
 }
 p {
   margin: 4px 4px 12px;
-  color: #a1a8b8;
+  color: #c4c9d6;
 }
 button {
   border: 0;
@@ -67,7 +78,7 @@ button.quiet {
   white-space: nowrap;
 }
 .item span {
-  color: #8b93a5;
+  color: #b0b7c6;
   font-size: 12px;
 }
 .code {
