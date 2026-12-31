@@ -13,6 +13,10 @@
 mod autobackup;
 mod biometric;
 mod clipboard;
+#[cfg(desktop)]
+mod extension;
+#[cfg(desktop)]
+mod quick;
 mod storage;
 
 use clauth_core::crypto::EncryptedVault;
@@ -215,6 +219,17 @@ fn vault_unlock_recovery(
     *guard = Some(VaultSession::unlock_with_recovery(&envelope, &recovery_code).map_err(map_err)?);
     Ok(())
 }
+
+/// Whether closing the window hides it to the tray instead of quitting.
+#[cfg(desktop)]
+#[tauri::command]
+fn set_close_to_tray(state: tauri::State<'_, quick::CloseToTray>, enabled: bool) {
+    state.set(enabled);
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn set_close_to_tray(_enabled: bool) {}
 
 #[tauri::command(async)]
 fn password_health(
@@ -564,19 +579,44 @@ fn app_info() -> AppInfo {
     }
 }
 
+#[cfg(desktop)]
+fn show_main_window(app: &tauri::AppHandle) {
+    quick::show_window(app);
+}
+
+/// If a browser started this process for the extension, serves it and returns
+/// `true`; the app itself must then not start.
+#[cfg(desktop)]
+pub fn run_as_native_host() -> bool {
+    let arguments: Vec<String> = std::env::args().collect();
+    let launched_by_browser = extension::is_native_host_launch(&arguments);
+    if launched_by_browser {
+        extension::run_native_host();
+    }
+    launched_by_browser
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
     // Two instances would overwrite each other's saves. Must be the first
     // plugin registered.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-    }));
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            quick::show_window(app);
+        }))
+        .plugin(quick::shortcut_plugin())
+        .manage(extension::Extension::default())
+        .manage(quick::CloseToTray::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<quick::CloseToTray>().enabled() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
     let app = builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
@@ -592,10 +632,17 @@ pub fn run() {
                 let legacy = base.join(LEGACY_IDENTIFIER).join(VAULT_FILENAME);
                 storage::migrate_legacy_vault(&legacy, &vault_path)?;
             }
+            #[cfg(desktop)]
+            quick::setup(app.handle())?;
             *app.state::<AppState>()
                 .vault_path
                 .lock()
                 .map_err(|_| "internal state lock poisoned")? = Some(vault_path);
+            // Autofill is optional; the app must start without it.
+            #[cfg(desktop)]
+            if let Err(e) = extension::serve(app.handle()) {
+                eprintln!("{e}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -606,6 +653,15 @@ pub fn run() {
             vault_unlock_biometric,
             biometric_status,
             password_health,
+            set_close_to_tray,
+            #[cfg(desktop)]
+            extension::extension_status,
+            #[cfg(desktop)]
+            extension::extension_connect,
+            #[cfg(desktop)]
+            extension::extension_disconnect,
+            #[cfg(desktop)]
+            extension::extension_pair_decide,
             auto_backup_status,
             auto_backup_set,
             biometric_enable,
@@ -631,9 +687,13 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building Clauth");
-    app.run(|app, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        tauri::RunEvent::Exit => {
             let _ = lock_now(app);
         }
+        // Clicking the Dock icon brings a hidden window back.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => quick::show_window(app),
+        _ => {}
     });
 }

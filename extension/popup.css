@@ -1,0 +1,79 @@
+:root {
+  color-scheme: dark;
+}
+body {
+  width: 320px;
+  margin: 0;
+  background: #0a0c10;
+  color: #e8eaf0;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-weight: 600;
+  border-bottom: 1px solid #232936;
+}
+main {
+  padding: 12px;
+}
+p {
+  margin: 4px 4px 12px;
+  color: #a1a8b8;
+}
+button {
+  border: 0;
+  border-radius: 10px;
+  background: #6e6bf2;
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  padding: 9px 14px;
+  cursor: pointer;
+}
+button:hover {
+  filter: brightness(1.1);
+}
+button:focus-visible {
+  outline: 2px solid #8f8bf7;
+  outline-offset: 2px;
+}
+button.wide {
+  width: 100%;
+}
+button.quiet {
+  background: #1d222e;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #161a23;
+}
+.item div {
+  flex: 1;
+  min-width: 0;
+}
+.item strong,
+.item span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item span {
+  color: #8b93a5;
+  font-size: 12px;
+}
+.code {
+  display: block;
+  margin: 12px 0;
+  text-align: center;
+  font: 600 28px/1 ui-monospace, monospace;
+  letter-spacing: 0.12em;
+}

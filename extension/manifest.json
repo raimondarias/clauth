@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Clauth",
+  "version": "0.2.0",
+  "description": "Fill passwords and 2FA codes from your Clauth desktop app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt+Zx9B4ZweCzmf5Eoo12RPGePQ6sqRba72GijdhYb/pwThyQl0GQYpkxjKhRm4R0Y0byy0LxpaRNeGytVhBMIrrqgA/75wYXiPZp41FjUC6ZD4vVwaJA9Rql0IkYMexr7rWXxa3qwbglLAvq8dySNdh92pE6H9FLe0GSp7IrO6fCWU/KANFpRoGYz/RNZQlJG17AQ13wSxvLw/0O9KyWQqtnKiTnd7AlpgeOdY/QoWPd/nCQ6LxT3+shAcDQaZDZi/LnSgTcBcIQkcu65LOF74sk6NnCXjvcfZgrcOP/N37Kkae8pJCbCqSrgMTMnisx32elhM7/QvzA426Z6EvUIwIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "32": "icons/32.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "32": "icons/32.png",
+    "128": "icons/128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "clauth@raimondarias.github.io",
+      "strict_min_version": "121.0"
+    }
+  }
+}
