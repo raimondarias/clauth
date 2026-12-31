@@ -18,7 +18,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 # Mobile: Android and iOS both link this same library. Tauri selects the
 # correct entry point via #[cfg_attr(mobile, tauri::mobile_entry_point)].
 tauri-plugin-clipboard-manager = "2"
@@ -27,4 +27,20 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 clauth-core = { path = "../crates/clauth-core" }
+clauth-biometric = { path = "../crates/clauth-biometric" }
 zeroize = "1"
+sha2 = "0.10"
+tauri-plugin-opener = "2"
+
+# Desktop only: neither crate supports Android or iOS.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+arboard = "3"
+tauri-plugin-global-shortcut = "2"
+interprocess = "2"
+psl = "2"
+url = "2"
+ureq = "3"
+tauri-plugin-updater = "2"
+base64 = "0.22"
+getrandom = "0.3"

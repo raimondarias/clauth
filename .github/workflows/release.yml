@@ -1,0 +1,70 @@
+# Builds installers for every desktop platform and attaches them to a
+# draft GitHub release. Triggered by pushing a tag such as v0.2.0.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built on the oldest supported Ubuntu so the binaries run on
+          # as many distributions as possible.
+          - name: Linux x86_64
+            runner: ubuntu-22.04
+            targets: ""
+            args: ""
+          - name: Windows x86_64
+            runner: windows-latest
+            targets: ""
+            args: ""
+          - name: macOS universal (Intel + Apple Silicon)
+            runner: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev patchelf pkg-config
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+
+      - name: Build and upload installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLAUTH_GOOGLE_CLIENT_ID: ${{ secrets.CLAUTH_GOOGLE_CLIENT_ID }}
+          CLAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.CLAUTH_GOOGLE_CLIENT_SECRET }}
+          # Signs the packages the in-app updater installs.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
+          tagName: ${{ github.ref_name }}
+          releaseName: Clauth ${{ github.ref_name }}
+          releaseBody: See the assets below. Read docs/RELEASING.md for platform notes.
+          releaseDraft: true

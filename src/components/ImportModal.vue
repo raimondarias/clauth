@@ -1,26 +1,61 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { X, FileUp, ShieldCheck, FileText, KeyRound, Loader2 } from "lucide-vue-next";
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { ChevronRight, FileSpreadsheet, FileUp, ShieldCheck, FileText, Loader2, Mail, TriangleAlert } from "lucide-vue-next";
+import Modal from "./Modal.vue";
 import PasswordField from "./PasswordField.vue";
 import { useVaultStore } from "@/stores/vault";
+import { useUiStore } from "@/stores/ui";
 import { toast } from "@/lib/toast";
+import { translateError } from "@/lib/errors";
+import { formatNumber } from "@/lib/i18n";
 
-const emit = defineEmits<{ close: []; imported: [] }>();
+const emit = defineEmits<{ close: [] }>();
 const vault = useVaultStore();
+const ui = useUiStore();
+const { t } = useI18n();
 
-const tab = ref<"file" | "totp">("file");
+const sources = computed(() => [
+  { id: "proton" as const, label: "Proton Pass", desc: t("import.protonDesc"), icon: Mail },
+  { id: "csv" as const, label: t("import.csvLabel"), desc: t("import.csvDesc"), icon: FileSpreadsheet },
+  { id: "totp" as const, label: t("import.totpLabel"), desc: t("import.totpDesc"), icon: ShieldCheck },
+]);
+
+const source = ref<"proton" | "csv" | "totp" | null>(null);
 const passphrase = ref("");
 const totpText = ref("");
 const busy = ref(false);
 const result = ref<{ added: number; skipped: number; warnings: string[] } | null>(null);
+const fromFile = ref(false);
+
+const title = computed(() => sources.value.find((s) => s.id === source.value)?.label ?? t("import.title"));
+const warnings = computed(() => result.value?.warnings.map((w) => translateError(w)) ?? []);
+
+function close() {
+  if (!busy.value) emit("close");
+}
+
+function choose(next: typeof source.value) {
+  if (busy.value) return;
+  source.value = next;
+  passphrase.value = "";
+  result.value = null;
+}
+
+function scanInstead() {
+  emit("close");
+  ui.openEditor({ item: null, kind: "totp" });
+}
 
 async function runFile() {
   busy.value = true;
   result.value = null;
   try {
     result.value = await vault.importFromFile(passphrase.value || undefined);
-    if (result.value.added > 0) emit("imported");
+    fromFile.value = true;
+    if (result.value) passphrase.value = "";
   } catch (e) {
+    passphrase.value = "";
     toast(vault.errMessage(e), "error");
   } finally {
     busy.value = false;
@@ -32,7 +67,7 @@ async function runTotp() {
   result.value = null;
   try {
     result.value = await vault.importTotpText(totpText.value);
-    if (result.value.added > 0) emit("imported");
+    fromFile.value = false;
   } catch (e) {
     toast(vault.errMessage(e), "error");
   } finally {
@@ -42,89 +77,88 @@ async function runTotp() {
 </script>
 
 <template>
-  <Transition name="modal">
-    <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" @click.self="emit('close')">
-      <div class="modal-card flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line-2 bg-panel shadow-pop sm:rounded-2xl">
-        <div class="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 class="flex items-center gap-2 text-base font-semibold text-zinc-50">
-            <FileUp class="h-5 w-5 text-accent-2" /> Import
-          </h2>
-          <button class="icon-btn" aria-label="Close" @click="emit('close')"><X class="h-5 w-5" /></button>
+  <Modal :title="title" :back="!!source" :busy="busy" @close="close" @back="choose(null)">
+    <div class="min-h-0 space-y-4 overflow-y-auto px-5 pt-2 pb-6 sm:px-6">
+      <template v-if="!source">
+        <p class="text-sm text-zinc-400">{{ t("import.whereNow") }}</p>
+        <button
+          v-for="s in sources"
+          :key="s.id"
+          type="button"
+          class="lift flex w-full items-center gap-4 rounded-2xl bg-panel-2 p-4 text-start shadow-surface hover:bg-panel-3"
+          @click="choose(s.id)"
+        >
+          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-2">
+            <component :is="s.icon" class="h-5 w-5" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-[15px] font-semibold text-zinc-50">{{ s.label }}</span>
+            <span class="block text-[13px] text-zinc-400">{{ s.desc }}</span>
+          </span>
+          <ChevronRight class="h-5 w-5 shrink-0 text-zinc-600 rtl:rotate-180" />
+        </button>
+      </template>
+
+      <template v-else-if="source !== 'totp'">
+        <p class="text-sm leading-relaxed text-zinc-400">
+          {{ source === "proton" ? t("import.protonInstr") : t("import.csvInstr") }}
+        </p>
+        <PasswordField
+          v-if="source === 'proton'"
+          v-model="passphrase"
+          :label="t('import.exportPassphrase')"
+          :placeholder="t('import.onlyIfSet')"
+          autocomplete="off"
+        />
+        <button class="btn btn-primary btn-lg w-full" :disabled="busy" @click="runFile">
+          <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
+          <FileUp v-else class="h-4 w-4" />
+          {{ busy ? t("import.importing") : t("import.chooseFile") }}
+        </button>
+        <p class="text-xs text-zinc-500">{{ t("import.securityNote") }}</p>
+      </template>
+
+      <template v-else>
+        <p class="text-sm leading-relaxed text-zinc-400">
+          {{ t("import.totpInstr") }}
+        </p>
+        <button type="button" class="btn btn-primary btn-lg w-full" :disabled="busy" @click="scanInstead">{{ t("import.addQr") }}</button>
+        <div>
+          <label class="field-label" for="totp-import">{{ t("import.pasteLabel") }}</label>
+          <textarea
+            id="totp-import"
+            v-model="totpText"
+            dir="ltr"
+            rows="4"
+            class="field field-mono text-xs"
+            :placeholder="t('import.totpPlaceholder')"
+            spellcheck="false"
+            autocomplete="off"
+          />
         </div>
+        <button class="btn btn-secondary w-full" :disabled="busy || !totpText.trim()" @click="runTotp">
+          <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
+          {{ busy ? t("import.importing") : t("import.importCodes") }}
+        </button>
+      </template>
 
-        <div class="segmented mx-5 mt-4 grid-cols-2" role="tablist" aria-label="Import type">
-          <button class="segment" :class="{ 'segment-active': tab === 'file' }" role="tab" :aria-selected="tab === 'file'" @click="tab = 'file'">
-            Passwords file
-          </button>
-          <button class="segment" :class="{ 'segment-active': tab === 'totp' }" role="tab" :aria-selected="tab === 'totp'" @click="tab = 'totp'">
-            2FA codes
-          </button>
-        </div>
-
-        <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <template v-if="tab === 'file'">
-            <p class="text-sm text-zinc-400">
-              Proton Pass ZIP or CSV, plus Chrome, Bitwarden, 1Password and KeePass CSV. Parsed on this device, saved encrypted.
-            </p>
-            <PasswordField
-              v-model="passphrase"
-              label="Proton export passphrase"
-              placeholder="Only for encrypted ZIP"
-              autocomplete="off"
-              hint="Leave empty for CSV and plain ZIP files."
-            />
-            <button class="btn btn-primary w-full" :disabled="busy" @click="runFile">
-              <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
-              <FileUp v-else class="h-4 w-4" />
-              Choose file…
-            </button>
-            <p class="flex items-start gap-2 text-xs text-zinc-500">
-              <ShieldCheck class="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint" />
-              Delete the source file after importing. CSV files are unencrypted.
-            </p>
-          </template>
-
-          <template v-else>
-            <p class="text-sm text-zinc-400">
-              Paste one code per line. Google Authenticator export QR, <code class="rounded bg-panel-3 px-1 font-mono text-xs text-zinc-300">otpauth://</code> links, or base32 secrets.
-            </p>
-            <div>
-              <label class="field-label" for="totp-import">Codes</label>
-              <textarea
-                id="totp-import"
-                v-model="totpText"
-                rows="6"
-                class="field field-mono text-xs"
-                placeholder="otpauth-migration://offline?data=…"
-                spellcheck="false"
-                autocomplete="off"
-              />
-              <p class="field-hint">Google Authenticator: Transfer accounts → Export. Scan each QR, paste its text here.</p>
-            </div>
-            <button class="btn btn-primary w-full" :disabled="busy || !totpText.trim()" @click="runTotp">
-              <Loader2 v-if="busy" class="h-4 w-4 animate-spin" />
-              <KeyRound v-else class="h-4 w-4" />
-              Import codes
-            </button>
-          </template>
-
-          <div v-if="result" class="rounded-xl border border-line bg-panel-2 px-4 py-3 text-sm">
-            <p class="flex items-center gap-2 font-medium text-zinc-100">
-              <FileText class="h-4 w-4 text-mint" />
-              Added {{ result.added }} item{{ result.added === 1 ? "" : "s" }}
-              <span v-if="result.skipped" class="font-normal text-zinc-500">· {{ result.skipped }} skipped</span>
-            </p>
-            <ul v-if="result.warnings.length" class="mt-2 space-y-1 text-xs text-amber2">
-              <li v-for="(w, i) in result.warnings.slice(0, 6)" :key="i">{{ w }}</li>
-              <li v-if="result.warnings.length > 6">…and {{ result.warnings.length - 6 }} more</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-end border-t border-line px-5 py-4">
-          <button class="btn btn-secondary" @click="emit('close')">Done</button>
-        </div>
+      <div v-if="result" class="rounded-xl bg-panel-2 px-4 py-3 text-sm break-words shadow-surface" role="status">
+        <p class="flex flex-wrap items-center gap-2 font-medium text-zinc-100">
+          <FileText class="h-4 w-4 shrink-0 text-mint" />
+          {{ t("import.added", { count: formatNumber(result.added) }, result.added) }}
+          <span v-if="result.skipped" class="font-normal text-zinc-500">· {{ t("import.skipped", { count: formatNumber(result.skipped) }) }}</span>
+        </p>
+        <ul v-if="warnings.length" class="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-amber2">
+          <li v-for="(w, i) in warnings" :key="i" dir="auto">{{ w }}</li>
+        </ul>
       </div>
+
+      <p v-if="result && fromFile" class="flex items-start gap-2 rounded-xl bg-amber2/10 px-3.5 py-3 text-sm text-amber2">
+        <TriangleAlert class="mt-0.5 h-4 w-4 shrink-0" />
+        {{ t("import.warningFile") }}
+      </p>
+
+      <button v-if="result" class="btn btn-secondary w-full" :disabled="busy" @click="close">{{ t("common.done") }}</button>
     </div>
-  </Transition>
+  </Modal>
 </template>

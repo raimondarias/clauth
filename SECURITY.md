@@ -1,7 +1,7 @@
 # Clauth security model
 
 This document describes *what is promised*, *what is not*, and exactly
-how the cryptography is constructed in v0.1.0. It is the contract users
+how the cryptography is constructed in v0.2.0. It is the contract users
 can audit. If the code and this document disagree, treat the code as a
 bug and report it (see [Reporting](#reporting)).
 
@@ -50,9 +50,60 @@ bug and report it (see [Reporting](#reporting)).
   PGP-encrypted Proton ZIP exports are decrypted locally with the
   passphrase the user types; the passphrase is used once and not stored.
 - **Clipboard risk is reduced, not eliminated.** Copied secrets are
-  auto-cleared after a configurable delay (default 45s) *only if* the
+  written by the Rust process, flagged so that clipboard history tools
+  that honour the flag skip them (desktop), and cleared after a
+  configurable delay (default 45s), on lock and on exit, provided the
   clipboard still holds what Clauth copied. Other apps may read the
-  clipboard meanwhile; that is an OS/platform property, not Clauth's.
+  clipboard meanwhile.
+- **Local copies.** Next to the vault, Clauth keeps the previous save
+  (`vault.clauth.json.bak`) and the vaults replaced by a backup import
+  (`backups/`). They are encrypted envelopes, but an older copy still
+  opens with the password it was saved under. Changing the password or
+  recovery code overwrites `.bak`; it does not rewrite `backups/` or
+  backups you exported.
+
+## PIN unlock
+
+Optional, 4 to 8 digits. A PIN that short cannot protect data at rest, so the
+key it wraps is held only in memory: the master password is required each
+time the app starts, five wrong tries discard the PIN key, and nothing about
+it is written outside the encrypted vault (where the PIN is stored so it can
+be re-armed). While Clauth is running and locked, someone able to read its
+memory can brute-force the PIN; leave it off if that matters to you.
+
+## Updates
+
+Desktop builds ask GitHub for the newest release at startup (can be turned
+off) and on demand. That request reveals the IP address to GitHub. A package
+is installed only when the user asks, and only if its signature matches the
+public key built into the app; whoever holds the private key can ship code to
+every installation.
+
+## Readable exports
+
+PGP and CSV exports contain every secret and ask for the master password
+again. PGP files are sealed with a separate passphrase (AES-256, iterated
+SHA-256 S2K for GnuPG compatibility, which is far weaker against guessing
+than the vault's Argon2id, so choose a long one). CSV files are plaintext;
+the interface says so. Nothing is written unless the user picks the format.
+
+## Google Drive backups (optional, desktop)
+
+- Off until the user signs in. It does not replace the master password.
+- OAuth for installed apps: system browser, loopback redirect on
+  `127.0.0.1`, PKCE (S256) and a per-attempt `state`.
+- The only Drive permission is `drive.appdata`, a folder private to Clauth.
+- Only the encrypted envelope is uploaded, so anyone with access to the
+  Google account gets the same thing as someone holding the vault file and
+  can attack the master password offline. They can also delete backups.
+- The refresh token is stored inside the encrypted vault and never reaches
+  the WebView. An upload started just before locking finishes with its
+  in-memory copy.
+- The OAuth client secret of an installed app is embedded in the binary and
+  is not treated as a secret.
+- Changing the master password does not rewrite older backups: each opens
+  with the credentials it was made with.
+- This is backup, not sync: installations never merge.
 
 ## Cryptographic construction (vault format v1)
 
@@ -78,23 +129,25 @@ recovery code (256-bit random) ────────────────�
   every encryption. Nonce reuse is cryptographically negligible at
   these sizes; no counter state needs to survive crashes.
 - **Associated data:**
-  - Payload: `clauth-vault:v1:payload:rev:{revision}` — binds each
-    ciphertext to its vault format and monotonic revision, so blocks
-    cannot be transplanted between vaults, and rolling the file back
-    to an older revision fails authentication loudly instead of
-    silently reverting your passwords.
+  - Payload: `clauth-vault:v1:payload:rev:{revision}` binds each
+    ciphertext to the format version and revision number, so editing the
+    revision field fails authentication. It does **not** detect the whole
+    file being replaced by an older, internally consistent copy.
   - Wrapped DEK: `clauth-vault:v1:wrap:master` / `:wrap:recovery`.
 - **Recovery code:** 256 bits from the OS CSPRNG, base32-encoded in
-  groups of four (e.g. `K7QX-…`). Shown once at vault creation; only
+  groups of four (e.g. `K7QX-…`). Shown once at vault creation, and can
+  be replaced from Settings with the master password; only
   its wrapped-DEK copy is ever persisted. Unlocking with it forces a
   new master password before any save is allowed, and the same code
   keeps working afterwards (it wraps the unchanged DEK).
-- **Password change:** fresh salt + freshly derived master key +
+- **Password change:** requires the current password. Fresh salt + freshly derived master key +
   re-wrapped DEK. The vault payload key never changes, so rotation is
   instant and safe to interrupt (the old envelope remains valid until
   the new one is atomically renamed into place).
-- **Saves are atomic:** write to a temp file in the same directory,
-  then rename. A crash mid-save can never produce a half-written vault.
+- **Saves are atomic and durable:** write an owner-only temp file, fsync,
+  then rename. Only one instance of the desktop app runs at a time.
+- **Untrusted files:** KDF costs read from a vault are bounded (1 GiB,
+  16 iterations, 16 lanes) and decompressed import data is capped.
 - **Revision counter:** incremented on every save, solely to support
   sync conflict detection (`updated_at` is informational only).
 

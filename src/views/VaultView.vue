@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   KeyRound,
-  FileText,
-  CreditCard,
   ShieldCheck,
   Star,
-  Copy,
   Eye,
   EyeOff,
   Pencil,
@@ -17,33 +15,59 @@ import {
   SearchX,
   ChevronLeft,
   Plus,
-  Clock,
+  Pin,
 } from "lucide-vue-next";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import CopyGlyph from "@/components/CopyGlyph.vue";
+import CountdownRing from "@/components/CountdownRing.vue";
+import FieldRow from "@/components/FieldRow.vue";
+import GroupIcon from "@/components/GroupIcon.vue";
+import GroupMenu from "@/components/GroupMenu.vue";
+import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
+import { useSettingsStore } from "@/stores/settings";
+import { useVaultListShortcuts } from "@/lib/shortcuts";
 import { copyText } from "@/lib/clipboard";
+import { openWebsite } from "@/lib/openUrl";
 import { toast } from "@/lib/toast";
-import type { ItemKind, VaultItem } from "@/lib/types";
+import { useCopied } from "@/lib/useCopied";
+import { formatCardNumber, formatCode } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/i18n";
+import type { ItemKind, RevealResult, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const settings = useSettingsStore();
+const { t } = useI18n();
 
 const selectedId = ref<string | null>(null);
-const revealed = ref<Record<string, string>>({});
-const revealedPassword = ref(false);
+/** Secrets of the selected item only, and which of them are on screen. */
+const secrets = ref<(RevealResult & { id: string }) | null>(null);
+const shown = ref({ password: false, cardNumber: false, cardCvc: false, totp: false });
+const listEl = ref<HTMLElement | null>(null);
 const totpDisplay = ref<{ code: string; remainingSecs: number; period: number } | null>(null);
-const confirmPurgeId = ref<string | null>(null);
+const purgeTarget = ref<VaultItem | null>(null);
+const confirmEmptyTrash = ref(false);
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 
 const inTrash = computed(() => ui.filter === "trash");
+const trashCount = computed(() => vault.items.filter((i) => i.deletedAt).length);
+const activeGroup = computed(() => (ui.filter.startsWith("group:") ? ui.filter.slice("group:".length) : ""));
+const listTitle = computed(() => {
+  if (ui.filter === "trash") return t("vault.listTitleTrash");
+  if (ui.filter === "favorites") return t("vault.listTitleFavorites");
+  if (activeGroup.value) return activeGroup.value;
+  if (ui.filter.startsWith("tag:")) return `#${ui.filter.slice("tag:".length)}`;
+  return t("vault.listTitleAll");
+});
 
 const filtered = computed(() => {
   let list = vault.items;
   if (ui.filter === "trash") list = list.filter((i) => i.deletedAt);
   else if (ui.filter === "favorites") list = list.filter((i) => i.favorite && !i.deletedAt);
-  else if (ui.filter.startsWith("folder:")) {
-    const f = ui.filter.slice("folder:".length);
-    list = list.filter((i) => i.folder === f && !i.deletedAt);
+  else if (activeGroup.value) {
+    list = list.filter((i) => i.folder === activeGroup.value && !i.deletedAt);
   } else if (ui.filter.startsWith("tag:")) {
     const t = ui.filter.slice("tag:".length);
     list = list.filter((i) => i.tags.includes(t) && !i.deletedAt);
@@ -59,18 +83,23 @@ const filtered = computed(() => {
         .includes(q),
     );
   }
-  // Favorites first, then alphabetical.
-  return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title));
+  // Pinned first, then the chosen order.
+  return [...list].sort(
+    (a, b) =>
+      Number(!!b.pinned) - Number(!!a.pinned) ||
+      (settings.sort === "updated" ? b.updatedAt - a.updatedAt : 0) ||
+      a.title.localeCompare(b.title),
+  );
 });
 
 const selected = computed<VaultItem | null>(
   () => filtered.value.find((i) => i.id === selectedId.value) ?? filtered.value[0] ?? null,
 );
 
+// A null id shows the first item on desktop and the list on small screens.
 watch(filtered, (list) => {
-  if (!list.some((i) => i.id === selectedId.value)) {
-    selectedId.value = list[0]?.id ?? null;
-    revealedPassword.value = false;
+  if (selectedId.value && !list.some((i) => i.id === selectedId.value)) {
+    selectedId.value = null;
   }
 });
 
@@ -78,29 +107,24 @@ watch(
   () => ui.filter,
   () => {
     selectedId.value = null;
-    confirmPurgeId.value = null;
   },
 );
 
-const kindMeta: Record<ItemKind, { label: string; bg: string; text: string }> = {
-  login: { label: "Login", bg: "bg-accent-soft", text: "text-accent-2" },
-  totp: { label: "2FA", bg: "bg-mint/10", text: "text-mint" },
-  card: { label: "Card", bg: "bg-amber2/10", text: "text-amber2" },
-  note: { label: "Note", bg: "bg-zinc-500/15", text: "text-zinc-400" },
-};
-
-function kindIcon(kind: ItemKind) {
-  return kind === "login" ? KeyRound : kind === "card" ? CreditCard : kind === "totp" ? ShieldCheck : FileText;
+function kindLabel(kind: ItemKind): string {
+  return t(`kinds.${kind}`);
 }
+const { copied: codeCopied, run: runCopy } = useCopied();
 
 function subtitle(item: VaultItem): string {
-  if (item.kind === "card") return item.cardNumber ? `•••• ${item.cardNumber.slice(-4)}` : "Payment card";
+  if (item.kind === "card") return item.cardNumber ? `•••• ${item.cardNumber.slice(-4)}` : t("vault.paymentCard");
   if (item.totp?.issuer || item.totp?.account) return item.totp.account || item.totp.issuer;
-  return item.username ?? item.url ?? kindMeta[item.kind].label;
+  return item.username ?? item.url ?? kindLabel(item.kind);
 }
 
-function formatDate(unix: number): string {
-  return new Date(unix * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+function subtitleLtr(item: VaultItem): boolean {
+  if (item.kind === "card") return true;
+  if (item.totp?.issuer || item.totp?.account) return !!item.totp.account;
+  return !!(item.username ?? item.url);
 }
 
 async function refreshTotp() {
@@ -124,271 +148,352 @@ onBeforeUnmount(() => {
   if (tickTimer) clearInterval(tickTimer);
 });
 
+// Revealed secrets are cached only while the same, unmodified item is
+// selected: keeping them longer would show or copy a stale password.
 watch(selected, () => {
-  revealedPassword.value = false;
-  confirmPurgeId.value = null;
+  secrets.value = null;
+  shown.value = { password: false, cardNumber: false, cardCvc: false, totp: false };
+  purgeTarget.value = null;
   void refreshTotp();
 });
 
-async function toggleRevealPassword() {
+/** Cached only if `item` is still selected once the secrets arrive. */
+async function loadSecrets(item: VaultItem): Promise<RevealResult | null> {
+  if (secrets.value?.id === item.id) return secrets.value;
+  try {
+    const r = await vault.reveal(item.id);
+    if (selected.value === item) secrets.value = { ...r, id: item.id };
+    return r;
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
+    return null;
+  }
+}
+
+async function toggleReveal(field: "password" | "cardNumber" | "cardCvc") {
   const item = selected.value;
   if (!item) return;
-  if (revealedPassword.value) {
-    revealedPassword.value = false;
-    return;
-  }
-  if (!revealed.value[item.id]) {
-    try {
-      const r = await vault.reveal(item.id);
-      revealed.value = {
-        ...revealed.value,
-        [item.id]: r.password ?? "",
-        [`card:${item.id}`]: r.cardNumber ?? "",
-        [`cvc:${item.id}`]: r.cardCvc ?? "",
-      };
-    } catch (e) {
-      toast(vault.errMessage(e), "error");
-      return;
-    }
-  }
-  revealedPassword.value = true;
+  if (!shown.value[field] && !(await loadSecrets(item))) return;
+  if (selected.value === item) shown.value[field] = !shown.value[field];
 }
 
-async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "cardCvc" | "url" | "username") {
-  if (field === "username" && item.username) return copyText(item.username, "Username copied");
-  if (field === "url" && item.url) return copyText(item.url, "URL copied");
+function maskedCardNumber(item: VaultItem): string {
+  // The last four are known only once the secrets have crossed (or in demo mode).
+  const number = (secrets.value?.cardNumber ?? item.cardNumber ?? "").replace(/\s+/g, "");
+  return `•••• •••• •••• ${number.slice(-4) || "••••"}`;
+}
+
+async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "cardCvc"): Promise<boolean> {
+  const r = await loadSecrets(item);
+  if (!r) return false;
   if (field === "password") {
-    if (!revealed.value[item.id]) {
-      const r = await vault.reveal(item.id);
-      revealed.value = { ...revealed.value, [item.id]: r.password ?? "" };
-    }
-    if (revealed.value[item.id]) return copyText(revealed.value[item.id], "Password copied");
-    toast("No password stored", "error");
-    return;
+    if (r.password) return copyText(r.password, t("copy.passwordCopied"));
+    toast(t("copy.noPassword"), "error");
+  } else if (field === "cardNumber" && r.cardNumber) {
+    return copyText(r.cardNumber, t("copy.cardNumberCopied"));
+  } else if (field === "cardCvc" && r.cardCvc) {
+    return copyText(r.cardCvc, t("copy.cvcCopied"));
   }
-  if (field === "cardNumber") {
-    const r = await vault.reveal(item.id);
-    if (r.cardNumber) return copyText(r.cardNumber, "Card number copied");
-  }
-  if (field === "cardCvc") {
-    const r = await vault.reveal(item.id);
-    if (r.cardCvc) return copyText(r.cardCvc, "CVC copied");
-  }
+  return false;
 }
 
-function openUrl(url: string) {
-  try {
-    window.open(url, "_blank", "noopener,noreferrer");
-  } catch {
-    void copyText(url, "URL copied");
-  }
+function moveSelection(delta: 1 | -1) {
+  const list = filtered.value;
+  if (!list.length) return;
+  const current = list.findIndex((i) => i.id === selected.value?.id);
+  const index = Math.min(Math.max(current + delta, 0), list.length - 1);
+  selectedId.value = list[index].id;
+  // A focused row button would swallow Enter and reselect the old item.
+  const active = document.activeElement as HTMLElement | null;
+  if (active && listEl.value?.contains(active)) active.blur();
+  const id = list[index].id;
+  void nextTick(() => listEl.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
+}
+
+useVaultListShortcuts({
+  move: moveSelection,
+  copyPassword: () => {
+    const item = selected.value;
+    if (item?.kind === "login" && item.hasPassword) void copySecret(item, "password");
+  },
+});
+
+// Dragging onto a sidebar group is a mouse gesture; on touch it would fight scrolling.
+const canDrag = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+function onDragStart(event: DragEvent, item: VaultItem) {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.setData("application/x-clauth-item", item.id);
+  event.dataTransfer.effectAllowed = "move";
 }
 
 async function onTrash(item: VaultItem) {
   await vault.trashItem(item.id);
 }
 
-async function onPurge(item: VaultItem) {
-  if (confirmPurgeId.value !== item.id) {
-    confirmPurgeId.value = item.id;
-    return;
+async function onPurge() {
+  const item = purgeTarget.value;
+  purgeTarget.value = null;
+  if (!item) return;
+  try {
+    await vault.purgeItem(item.id);
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
   }
-  confirmPurgeId.value = null;
-  await vault.purgeItem(item.id);
 }
 
-function formatTotp(code: string): string {
-  return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+async function onEmptyTrash() {
+  confirmEmptyTrash.value = false;
+  try {
+    await vault.emptyTrash();
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
+  }
 }
+
 </script>
 
 <template>
   <div class="flex h-full min-h-0">
     <!-- List -->
     <section
-      class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-panel/40 md:w-[340px]"
+      class="flex min-h-0 w-full shrink-0 flex-col md:w-[320px] md:border-e md:border-line"
       :class="selected && selectedId ? 'hidden md:flex' : 'flex'"
-      aria-label="Vault items"
+      :aria-label="t('vault.vaultItems')"
     >
-      <div class="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 class="text-sm font-semibold text-zinc-100">
-          {{ ui.filter === "trash" ? "Trash" : "All items" }}
-          <span class="ml-1 font-normal text-zinc-500">{{ filtered.length }}</span>
+      <div class="flex items-center gap-2 px-5 pt-1 pb-2">
+        <h2 class="flex min-w-0 flex-1 items-center gap-2 text-lg font-semibold tracking-tight text-zinc-50">
+          <GroupIcon v-if="activeGroup" :name="activeGroup" class="h-4.5 w-4.5" />
+          <span class="truncate">{{ listTitle }}</span>
         </h2>
-        <button class="text-xs text-accent-2 hover:text-white sm:hidden" @click="ui.openEditor({ item: null, kind: 'login' })">+ New</button>
+        <button v-if="inTrash && trashCount" class="btn btn-danger-ghost btn-sm" @click="confirmEmptyTrash = true">{{ t("vault.emptyTrash") }}</button>
+        <select
+          v-if="filtered.length > 1"
+          v-model="settings.sort"
+          class="select cursor-pointer rounded-lg border border-transparent bg-transparent py-1 ps-2 text-xs text-zinc-500 outline-none hover:text-zinc-200"
+          :aria-label="t('vault.sortBy')"
+        >
+          <option value="name">{{ t("vault.sortName") }}</option>
+          <option value="updated">{{ t("vault.sortUpdated") }}</option>
+        </select>
       </div>
 
-      <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <SearchX v-if="ui.query" class="h-8 w-8 text-zinc-600" />
-        <p class="text-sm text-zinc-400">
-          {{ ui.query ? `No results for “${ui.query}”.` : inTrash ? "Trash is empty." : "Vault is empty." }}
+      <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-8 pb-10 text-center md:hidden">
+        <p class="text-base font-medium text-zinc-200">
+          {{ ui.query ? t("common.nothingFound") : inTrash ? t("vault.trashEmpty") : t("vault.nothingHere") }}
         </p>
-        <p v-if="!ui.query && !inTrash" class="text-xs text-zinc-600">Add a login, card, note or 2FA code.</p>
-        <button
-          v-if="!ui.query && !inTrash"
-          class="btn btn-primary mt-1"
-          @click="ui.openEditor({ item: null, kind: 'login' })"
-        >
-          <Plus class="h-4 w-4" /> Add item
+        <p class="text-sm text-zinc-500">
+          {{ ui.query ? t("common.noMatch", { query: ui.query }) : inTrash ? t("vault.deletedWait") : t("vault.addFirst") }}
+        </p>
+        <button v-if="!ui.query && !inTrash" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null })">
+          <Plus class="h-4 w-4" /> {{ t("vault.addSomething") }}
         </button>
       </div>
 
-      <ul v-else class="min-h-0 flex-1 overflow-y-auto p-2">
-        <li v-for="item in filtered" :key="item.id">
-          <button
-            class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ease-out active:scale-[0.99]"
-            :class="selected?.id === item.id ? 'bg-panel-3 shadow-lift' : 'hover:bg-panel-2'"
-            @click="selectedId = item.id"
-          >
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" :class="kindMeta[item.kind].bg">
-              <component :is="kindIcon(item.kind)" class="h-5 w-5" :class="kindMeta[item.kind].text" />
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-1.5">
-                <span class="truncate text-sm font-medium text-zinc-100">{{ item.title }}</span>
-                <Star v-if="item.favorite" class="h-3.5 w-3.5 shrink-0 fill-amber2 text-amber2" />
+      <div v-show="filtered.length" ref="listEl" class="min-h-0 flex-1 overflow-y-auto">
+        <ul class="space-y-1 px-2 pb-4">
+          <li v-for="item in filtered" :key="item.id" :data-id="item.id" class="list-row">
+            <button
+              class="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-start -outline-offset-2 transition-all duration-150 ease-soft active:scale-[0.99]"
+              :class="selected?.id === item.id ? 'md:bg-panel-2 md:shadow-surface' : 'hover:bg-panel'"
+              :draggable="canDrag && !item.deletedAt"
+              @dragstart="onDragStart($event, item)"
+              @click="selectedId = item.id"
+            >
+              <ItemAvatar :title="item.title" :kind="item.kind" />
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-1.5">
+                  <span class="truncate text-[15px] font-medium text-zinc-100" dir="auto">{{ item.title }}</span>
+                  <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" :aria-label="t('vault.pinned')" />
+                  <Star v-if="item.favorite" class="h-3 w-3 shrink-0 fill-amber2 text-amber2" />
+                </span>
+                <span class="block truncate text-[13px] text-zinc-500" :dir="subtitleLtr(item) ? 'ltr' : 'auto'">{{ subtitle(item) }}</span>
               </span>
-              <span class="block truncate text-xs text-zinc-500">{{ subtitle(item) }}</span>
-            </span>
-            <ShieldCheck v-if="item.hasTotp && item.kind !== 'totp'" class="h-3.5 w-3.5 shrink-0 text-mint" aria-label="Has 2FA" />
-          </button>
-        </li>
-      </ul>
+              <ShieldCheck v-if="item.hasTotp && item.kind !== 'totp'" class="h-4 w-4 shrink-0 text-zinc-600" :aria-label="t('vault.has2fa')" />
+            </button>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <!-- Detail -->
-    <section class="min-h-0 min-w-0 flex-1 overflow-y-auto" :class="selectedId ? 'block' : 'hidden md:block'" aria-label="Item details">
-      <div v-if="!selected" class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <KeyRound class="h-10 w-10 text-zinc-700" />
-        <p class="text-sm text-zinc-500">Select an item.</p>
+    <section class="min-h-0 min-w-0 flex-1 overflow-y-auto" :class="selectedId ? 'block' : 'hidden md:block'" :aria-label="t('vault.itemDetails')">
+      <div v-if="!selected" class="anim-fade flex h-full flex-col items-center justify-center gap-3 px-8 pb-16 text-center">
+        <span class="mb-1 flex h-16 w-16 items-center justify-center rounded-2xl bg-panel text-accent-2 shadow-surface">
+          <SearchX v-if="ui.query" class="h-7 w-7" />
+          <Trash2 v-else-if="inTrash" class="h-7 w-7" />
+          <KeyRound v-else class="h-7 w-7" />
+        </span>
+        <p class="text-lg font-semibold text-zinc-100">
+          {{ ui.query ? t("common.nothingFound") : inTrash ? t("vault.trashEmpty") : t("vault.nothingHere") }}
+        </p>
+        <p class="max-w-xs text-sm text-zinc-500">
+          {{ ui.query ? t("common.noMatch", { query: ui.query }) : inTrash ? t("vault.deletedWait") : t("vault.addFirst") }}
+        </p>
+        <button v-if="!ui.query && !inTrash" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null })">
+          <Plus class="h-4 w-4" /> {{ t("vault.addSomething") }}
+        </button>
       </div>
 
-      <div v-else class="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-6">
-        <button class="mb-3 flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-100 md:hidden" @click="selectedId = null">
-          <ChevronLeft class="h-4 w-4" /> Back to list
+      <div v-else :key="selected.id" class="anim-fade mx-auto max-w-xl px-4 pt-2 pb-8 sm:px-8 sm:pt-6">
+        <button class="btn btn-ghost btn-sm mb-4 -ms-2 md:hidden" @click="selectedId = null">
+          <ChevronLeft class="h-4 w-4 rtl:rotate-180" /> {{ t("common.back") }}
         </button>
 
-        <div class="flex items-start gap-3.5">
-          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" :class="kindMeta[selected.kind].bg">
-            <component :is="kindIcon(selected.kind)" class="h-6 w-6" :class="kindMeta[selected.kind].text" />
-          </span>
+        <div class="flex items-center gap-4">
+          <ItemAvatar :title="selected.title" :kind="selected.kind" size="lg" />
           <div class="min-w-0 flex-1">
-            <h2 class="truncate text-xl font-semibold tracking-tight text-zinc-50">{{ selected.title }}</h2>
-            <p class="mt-0.5 truncate text-sm text-zinc-500">{{ subtitle(selected) }}</p>
+            <h2 class="truncate text-2xl font-semibold tracking-tight text-zinc-50" dir="auto">{{ selected.title }}</h2>
+            <p class="truncate text-sm text-zinc-500">{{ kindLabel(selected.kind) }}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-1">
-            <button class="icon-btn" :title="selected.favorite ? 'Favorite' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
-              <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
-            </button>
-            <button v-if="!selected.deletedAt" class="icon-btn" title="Edit" @click="ui.openEditor({ item: selected })">
-              <Pencil class="h-4.5 w-4.5" />
-            </button>
-          </div>
+          <button
+            v-if="!selected.deletedAt"
+            class="icon-btn"
+            :title="selected.pinned ? t('vault.unpin') : t('vault.pinToTop')"
+            :aria-label="selected.pinned ? t('vault.unpin') : t('vault.pinToTop')"
+            :aria-pressed="!!selected.pinned"
+            @click="vault.togglePinned(selected.id)"
+          >
+            <Pin class="h-4.5 w-4.5 transition-all duration-200" :class="selected.pinned ? 'fill-accent-2 text-accent-2' : ''" />
+          </button>
+          <button
+            class="icon-btn"
+            :title="selected.favorite ? t('vault.removeFromFavorites') : t('vault.addToFavorites')"
+            :aria-label="selected.favorite ? t('vault.removeFromFavorites') : t('vault.addToFavorites')"
+            @click="vault.toggleFavorite(selected.id)"
+          >
+            <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
+          </button>
+          <button v-if="!selected.deletedAt" class="btn btn-secondary btn-sm" :title="t('vault.edit')" @click="ui.openEditor({ item: selected })">
+            <Pencil class="h-3.5 w-3.5" /> {{ t("vault.edit") }}
+          </button>
         </div>
 
-        <div v-if="selected.deletedAt" class="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber2/30 bg-amber2/10 px-4 py-3 text-sm text-amber2">
-          <Trash2 class="h-4 w-4" /> In trash.
-          <button class="btn btn-secondary btn-sm ml-auto" @click="vault.restoreItem(selected.id)">
-            <RotateCcw class="h-3.5 w-3.5" /> Restore
+        <div v-if="selected.deletedAt" class="mt-5 flex flex-wrap items-center gap-2 rounded-2xl bg-amber2/10 px-4 py-3 text-sm text-amber2">
+          <Trash2 class="h-4 w-4" /> {{ t("vault.inTrash") }}
+          <button class="btn btn-secondary btn-sm ms-auto" @click="vault.restoreItem(selected.id)">
+            <RotateCcw class="h-3.5 w-3.5" /> {{ t("vault.restore") }}
           </button>
         </div>
 
         <!-- Fields -->
-        <dl class="mt-6 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-          <div v-if="selected.username" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Username</dt>
-            <dd class="min-w-0 flex-1 truncate text-sm text-zinc-100">{{ selected.username }}</dd>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'username')"><Copy class="h-4 w-4" /></button>
-          </div>
-
-          <div v-if="selected.hasPassword && selected.kind === 'login'" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Password</dt>
-            <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">
-              {{ revealedPassword && revealed[selected.id] ? revealed[selected.id] : "••••••••••••" }}
-            </dd>
-            <button class="icon-btn" :title="revealedPassword ? 'Hide password' : 'Reveal password'" @click="toggleRevealPassword">
-              <EyeOff v-if="revealedPassword" class="h-4 w-4" />
+        <div
+          v-if="selected.username || selected.url || selected.kind === 'card' || (selected.hasPassword && selected.kind === 'login')"
+          class="panel mt-4 divide-y divide-line overflow-hidden"
+        >
+          <FieldRow
+            v-if="selected.username"
+            :label="t('vault.username')"
+            :value="selected.username"
+            ltr
+            :copy="() => copyText(selected!.username!, t('copy.usernameCopied'))"
+          />
+          <FieldRow
+            v-if="selected.hasPassword && selected.kind === 'login'"
+            :label="t('vault.password')"
+            mono
+            ltr
+            :value="shown.password && secrets?.password ? secrets.password : '••••••••••••'"
+            :copy="() => copySecret(selected!, 'password')"
+          >
+            <button class="icon-btn" :title="shown.password ? t('vault.hidePassword') : t('vault.revealPassword')" :aria-label="shown.password ? t('vault.hidePassword') : t('vault.revealPassword')" @click="toggleReveal('password')">
+              <EyeOff v-if="shown.password" class="h-4 w-4" />
               <Eye v-else class="h-4 w-4" />
             </button>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'password')"><Copy class="h-4 w-4" /></button>
-          </div>
-
-          <div v-if="selected.url" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Website</dt>
-            <dd class="min-w-0 flex-1 truncate text-sm text-accent-2">{{ selected.url }}</dd>
-            <button class="icon-btn" title="Open" @click="openUrl(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'url')"><Copy class="h-4 w-4" /></button>
-          </div>
+          </FieldRow>
 
           <template v-if="selected.kind === 'card'">
-            <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Number</dt>
-              <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">•••• •••• •••• {{ (selected.cardExpiry ? '' : '') }}{{ revealed[`card:${selected.id}`] ? revealed[`card:${selected.id}`].slice(-4) : "••••" }}</dd>
-              <button class="icon-btn" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
-            </div>
-            <div v-if="selected.cardExpiry" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Expiry</dt>
-              <dd class="flex-1 font-mono text-sm text-zinc-100">{{ selected.cardExpiry }}</dd>
-            </div>
-            <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">CVC</dt>
-              <dd class="flex-1 font-mono text-sm text-zinc-100">•••</dd>
-              <button class="icon-btn" title="Copy CVC" @click="copySecret(selected, 'cardCvc')"><Copy class="h-4 w-4" /></button>
-            </div>
-          </template>
-
-          <div v-if="selected.folder || selected.tags.length" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Organized</dt>
-            <dd class="flex flex-1 flex-wrap gap-1.5">
-              <span v-if="selected.folder" class="rounded-md bg-panel-3 px-2 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
-              <span v-for="t in selected.tags" :key="t" class="rounded-md bg-accent-soft px-2 py-1 text-xs text-accent-2">#{{ t }}</span>
-            </dd>
-          </div>
-        </dl>
-
-        <!-- Linked TOTP -->
-        <div v-if="selected.hasTotp || selected.kind === 'totp'" class="mt-4 flex items-center gap-4 rounded-2xl border border-mint/25 bg-mint/[0.06] px-4 py-4">
-          <ShieldCheck class="h-6 w-6 shrink-0 text-mint" />
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium tracking-wide text-mint uppercase">One-time code</p>
-            <p v-if="totpDisplay" class="totp-digit mt-0.5 font-mono text-2xl font-semibold text-zinc-50">
-              {{ formatTotp(totpDisplay.code) }}
-              <span class="ml-2 align-middle text-xs font-normal text-zinc-500">{{ totpDisplay.remainingSecs }}s left</span>
-            </p>
-            <p v-else class="mt-0.5 text-sm text-zinc-500">Loading…</p>
-          </div>
-          <button v-if="totpDisplay" class="btn btn-secondary btn-sm shrink-0" @click="copyText(totpDisplay.code, 'Code copied')">Copy</button>
-        </div>
-
-        <div v-if="selected.notes" class="mt-4 rounded-2xl border border-line bg-panel px-4 py-4">
-          <p class="mb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase">Notes</p>
-          <p class="text-sm leading-relaxed whitespace-pre-wrap text-zinc-200">{{ selected.notes }}</p>
-        </div>
-
-        <p class="mt-4 flex items-center gap-1.5 text-xs text-zinc-600">
-          <Clock class="h-3.5 w-3.5" />
-          Created {{ formatDate(selected.createdAt) }} · Updated {{ formatDate(selected.updatedAt) }}
-        </p>
-
-        <!-- Danger zone -->
-        <div class="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-5">
-          <template v-if="!selected.deletedAt">
-            <button class="btn btn-secondary" @click="onTrash(selected)">
-              <Trash2 class="h-4 w-4" /> Move to trash
-            </button>
-          </template>
-          <template v-else>
-            <button
-              class="flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium text-white"
-              :class="confirmPurgeId === selected.id ? 'bg-rose2' : 'border border-rose2/50 text-rose2 hover:bg-rose2/10'"
-              @click="onPurge(selected)"
+            <FieldRow v-if="selected.cardholderName" :label="t('vault.nameOnCard')" :value="selected.cardholderName" />
+            <FieldRow
+              v-if="selected.hasPassword"
+              :label="t('vault.cardNumber')"
+              mono
+              ltr
+              :value="shown.cardNumber && secrets?.cardNumber ? formatCardNumber(secrets.cardNumber) : maskedCardNumber(selected)"
+              :copy="() => copySecret(selected!, 'cardNumber')"
             >
-              <XCircle class="h-4 w-4" />
-              {{ confirmPurgeId === selected.id ? "Click again to delete forever" : "Delete forever" }}
-            </button>
+              <button class="icon-btn" :title="shown.cardNumber ? t('vault.hideCardNumber') : t('vault.revealCardNumber')" :aria-label="shown.cardNumber ? t('vault.hideCardNumber') : t('vault.revealCardNumber')" @click="toggleReveal('cardNumber')">
+                <EyeOff v-if="shown.cardNumber" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
+            </FieldRow>
+            <FieldRow v-if="selected.cardExpiry" :label="t('vault.expiry')" mono ltr :value="selected.cardExpiry" />
+            <FieldRow
+              v-if="selected.hasPassword"
+              :label="t('vault.cvc')"
+              mono
+              ltr
+              :value="shown.cardCvc && secrets?.cardCvc ? secrets.cardCvc : '•••'"
+              :copy="() => copySecret(selected!, 'cardCvc')"
+            >
+              <button class="icon-btn" :title="shown.cardCvc ? t('vault.hideCvc') : t('vault.revealCvc')" :aria-label="shown.cardCvc ? t('vault.hideCvc') : t('vault.revealCvc')" @click="toggleReveal('cardCvc')">
+                <EyeOff v-if="shown.cardCvc" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
+            </FieldRow>
           </template>
+
+          <FieldRow v-if="selected.url" :label="t('vault.website')" :value="selected.url" ltr :copy="() => copyText(selected!.url!, t('copy.websiteCopied'))">
+            <button class="icon-btn" :title="t('vault.openWebsite')" :aria-label="t('vault.openWebsite')" @click="openWebsite(selected.url!)"><ExternalLink class="h-4 w-4 rtl:rotate-180" /></button>
+          </FieldRow>
+        </div>
+
+        <div v-if="selected.notes" class="panel mt-4 px-5 py-4">
+          <p v-if="selected.kind !== 'note'" class="mb-1 text-xs text-zinc-500">{{ t("vault.notes") }}</p>
+          <p class="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-zinc-200" dir="auto">{{ selected.notes }}</p>
+        </div>
+
+        <div v-if="!selected.deletedAt || selected.folder || selected.tags.length" class="mt-4 flex flex-wrap items-center gap-1.5">
+          <GroupMenu v-if="!selected.deletedAt" :item="selected" />
+          <span v-else-if="selected.folder" class="rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
+          <span v-for="t in selected.tags" :key="t" class="rounded-lg bg-accent-soft px-2.5 py-1 text-xs text-accent-2">#{{ t }}</span>
+        </div>
+
+        <!-- One-time code, hidden until asked for; copying does not reveal it -->
+        <div v-if="selected.hasTotp || selected.kind === 'totp'" class="panel mt-4 flex items-center gap-3 px-5 py-4">
+          <div class="min-w-0 flex-1">
+            <p class="text-xs" :class="codeCopied ? 'text-mint' : 'text-zinc-500'">{{ codeCopied ? t("common.copied") : t("kinds.totp") }}</p>
+            <p class="totp-digit mt-0.5 font-mono text-3xl font-semibold text-zinc-50" dir="ltr">
+              {{ shown.totp && totpDisplay ? formatCode(totpDisplay.code) : "••• •••" }}
+            </p>
+          </div>
+          <CountdownRing v-if="totpDisplay" :remaining="totpDisplay.remainingSecs" :period="totpDisplay.period" :size="44" />
+          <button class="icon-btn" :title="shown.totp ? t('vault.hideCode') : t('vault.showCode')" :aria-label="shown.totp ? t('vault.hideCode') : t('vault.showCode')" @click="shown.totp = !shown.totp">
+            <EyeOff v-if="shown.totp" class="h-4 w-4" />
+            <Eye v-else class="h-4 w-4" />
+          </button>
+          <button class="icon-btn" :title="t('vault.copyCode')" :aria-label="t('vault.copyCode')" @click="totpDisplay && runCopy('code', () => copyText(totpDisplay!.code, t('copy.codeCopied')))">
+            <CopyGlyph :copied="!!codeCopied" />
+          </button>
+        </div>
+
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-zinc-600">{{ t("vault.updated", { date: formatDate(selected.updatedAt) }) }}</p>
+          <button v-if="!selected.deletedAt" class="btn btn-ghost btn-sm text-zinc-500" @click="onTrash(selected)">
+            <Trash2 class="h-3.5 w-3.5" /> {{ t("vault.moveToTrash") }}
+          </button>
+          <button v-else class="btn btn-danger-ghost btn-sm" @click="purgeTarget = selected">
+            <XCircle class="h-3.5 w-3.5" /> {{ t("vault.deleteForever") }}
+          </button>
         </div>
       </div>
     </section>
+
+    <ConfirmDialog
+      v-if="purgeTarget"
+      :title="t('vault.deleteForeverTitle', { title: purgeTarget.title })"
+      :message="t('vault.cannotUndo')"
+      :confirm-label="t('vault.deleteForever')"
+      @confirm="onPurge"
+      @cancel="purgeTarget = null"
+    />
+    <ConfirmDialog
+      v-if="confirmEmptyTrash"
+      :title="t('vault.emptyTrashTitle')"
+      :message="t('vault.emptyTrashConfirm', { count: formatNumber(trashCount) }, trashCount)"
+      :confirm-label="t('vault.emptyTrash')"
+      @confirm="onEmptyTrash"
+      @cancel="confirmEmptyTrash = false"
+    />
   </div>
 </template>

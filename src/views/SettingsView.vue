@@ -1,57 +1,140 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import {
-  Settings as SettingsIcon,
-  ShieldCheck,
-  Lock,
+  AppWindow,
+  ChevronRight,
+  ClipboardX,
+  Download,
+  Fingerprint,
+  FileUp,
+  HeartPulse,
+  Keyboard,
   KeyRound,
-  Cloud,
-  HardDriveDownload,
-  HardDriveUpload,
+  LifeBuoy,
+  Lock,
+  Timer,
   TriangleAlert,
-  Check,
+  Upload,
 } from "lucide-vue-next";
 import PasswordField from "@/components/PasswordField.vue";
-import StrengthMeter from "@/components/StrengthMeter.vue";
+import PasswordChangeForm from "@/components/PasswordChangeForm.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import Disclosure from "@/components/Disclosure.vue";
+import Modal from "@/components/Modal.vue";
+import Switch from "@/components/Switch.vue";
+import AutoBackupRow from "@/components/AutoBackupRow.vue";
+import GoogleDriveRow from "@/components/GoogleDriveRow.vue";
+import ExportModal from "@/components/ExportModal.vue";
+import UpdatesRow from "@/components/UpdatesRow.vue";
+import PinRow from "@/components/PinRow.vue";
+import ExtensionSettings from "@/components/ExtensionSettings.vue";
+import LanguagePicker from "@/components/LanguagePicker.vue";
+import { isMobile } from "@/lib/api";
+import { SHORTCUTS } from "@/lib/shortcuts";
+import { formatNumber } from "@/lib/i18n";
 import { useVaultStore } from "@/stores/vault";
+import { useUiStore } from "@/stores/ui";
 import { useSettingsStore } from "@/stores/settings";
-import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
 import { toast } from "@/lib/toast";
 
 const vault = useVaultStore();
+const ui = useUiStore();
 const settings = useSettingsStore();
 const router = useRouter();
+const { t } = useI18n();
 
-const newPassword = ref("");
-const confirmPassword = ref("");
-const changeError = ref("");
-const changing = ref(false);
+const dialog = ref<"password" | "recovery" | "biometric" | null>(null);
+const biometricPassword = ref("");
+const biometricError = ref("");
+const recoveryPassword = ref("");
+const recoveryError = ref("");
 const confirmImport = ref(false);
+const exportOpen = ref(false);
+const shortcutsOpen = ref(false);
 
-const canChange = computed(
-  () =>
-    newPassword.value.length >= MIN_MASTER_PASSWORD_LENGTH &&
-    newPassword.value === confirmPassword.value &&
-    !changing.value,
+const lockChoices = computed(() => [
+  { value: 1, label: t("settings.minShort", { count: formatNumber(1) }, 1) },
+  { value: 5, label: t("settings.minShort", { count: formatNumber(5) }, 5) },
+  { value: 15, label: t("settings.minShort", { count: formatNumber(15) }, 15) },
+  { value: 30, label: t("settings.minShort", { count: formatNumber(30) }, 30) },
+  { value: 0, label: t("settings.never") },
+]);
+const clearChoices = computed(() => [
+  { value: 15, label: t("settings.secShort", { count: formatNumber(15) }, 15) },
+  { value: 45, label: t("settings.secShort", { count: formatNumber(45) }, 45) },
+  { value: 90, label: t("settings.secShort", { count: formatNumber(90) }, 90) },
+  { value: 0, label: t("settings.never") },
+]);
+
+const lockText = computed(() => {
+  const m = settings.autoLockMinutes;
+  return m
+    ? t("settings.lockText", { count: formatNumber(m) }, m)
+    : t("settings.neverLock");
+});
+const clearText = computed(() => {
+  const s = settings.clipboardClearSeconds;
+  return s
+    ? t("settings.clearText", { count: formatNumber(s) }, s)
+    : t("settings.neverClear");
+});
+
+onMounted(() => void vault.refreshBiometric());
+
+const biometricName = computed(() =>
+  vault.biometric.name === "Biometrics" ? t("biometrics.generic") : vault.biometric.name,
 );
 
-async function changePassword() {
-  changeError.value = "";
-  if (newPassword.value !== confirmPassword.value) {
-    changeError.value = "Passwords do not match.";
-    return;
-  }
-  changing.value = true;
+const biometricText = computed(() =>
+  vault.biometric.available ? t("settings.biometricAvailable") : t("settings.biometricUnavailable"),
+);
+
+async function onBiometricSwitch(on: boolean) {
+  if (on) return openDialog("biometric");
   try {
-    await vault.setNewPassword(newPassword.value);
-    newPassword.value = "";
-    confirmPassword.value = "";
-    toast("Master password updated", "success");
+    await vault.disableBiometric();
   } catch (e) {
-    changeError.value = vault.errMessage(e);
-  } finally {
-    changing.value = false;
+    toast(vault.errMessage(e), "error");
+  }
+}
+
+async function onEnableBiometric() {
+  if (!biometricPassword.value || vault.busy) return;
+  biometricError.value = "";
+  try {
+    await vault.enableBiometric(biometricPassword.value);
+    closeDialog();
+  } catch (e) {
+    const message = vault.errMessage(e);
+    if (message !== t("errors.biometricCancelled")) biometricError.value = message;
+  }
+}
+
+function openDialog(which: "password" | "recovery" | "biometric") {
+  biometricPassword.value = "";
+  biometricError.value = "";
+  recoveryPassword.value = "";
+  recoveryError.value = "";
+  dialog.value = which;
+}
+
+function closeDialog() {
+  if (vault.busy) return;
+  dialog.value = null;
+  recoveryPassword.value = "";
+  biometricPassword.value = "";
+}
+
+async function onNewRecoveryCode() {
+  if (!recoveryPassword.value || vault.busy) return;
+  recoveryError.value = "";
+  try {
+    await vault.newRecoveryCode(recoveryPassword.value);
+    closeDialog();
+  } catch (e) {
+    recoveryError.value = vault.errMessage(e);
   }
 }
 
@@ -64,10 +147,6 @@ async function onExport() {
 }
 
 async function onImport() {
-  if (!confirmImport.value) {
-    confirmImport.value = true;
-    return;
-  }
   confirmImport.value = false;
   try {
     const done = await vault.importBackup();
@@ -81,145 +160,227 @@ async function onLock() {
   await vault.lock();
   await router.replace({ name: "unlock" });
 }
-
 </script>
 
 <template>
   <div class="flex h-full flex-col overflow-y-auto">
-    <div class="mx-auto w-full max-w-2xl space-y-4 px-4 py-5 sm:px-6 sm:py-6">
-      <div>
-        <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-50">
-          <SettingsIcon class="h-5.5 w-5.5 text-zinc-400" /> Settings
-        </h1>
-        <p class="mt-1 text-sm text-zinc-500">Security, backup and import.</p>
-      </div>
+    <div class="mx-auto w-full max-w-2xl space-y-7 px-4 pt-2 pb-10 sm:px-6">
+      <h1 class="page-title">{{ t("settings.title") }}</h1>
 
-      <!-- Recovery-set banner -->
-      <div v-if="vault.needsNewPassword" class="flex gap-3 rounded-2xl border border-amber2/40 bg-amber2/10 px-4 py-4">
-        <TriangleAlert class="mt-0.5 h-5 w-5 shrink-0 text-amber2" />
-        <div>
-          <p class="text-sm font-medium text-zinc-100">Set a new master password</p>
-          <p class="mt-0.5 text-sm text-zinc-300">
-            Recovery unlock. Set a new password below to save changes again.
-          </p>
-        </div>
-      </div>
-
-      <!-- Security -->
-      <section class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="sec-h">
-        <h2 id="sec-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <ShieldCheck class="h-4.5 w-4.5 text-mint" /> Security
-        </h2>
-
-        <div class="mt-4 space-y-4">
-          <div class="flex items-center gap-3">
-            <div class="flex-1">
-              <p class="text-sm text-zinc-200">Auto-lock when idle</p>
-              <p class="text-xs text-zinc-500">Lock after inactivity.</p>
-            </div>
-            <select v-model.number="settings.autoLockMinutes" class="field select w-auto" aria-label="Auto-lock after">
-              <option :value="0">Never</option>
-              <option :value="1">1 minute</option>
-              <option :value="5">5 minutes</option>
-              <option :value="15">15 minutes</option>
-              <option :value="30">30 minutes</option>
-            </select>
+      <!-- After a recovery-code unlock this form comes first. -->
+      <section v-if="vault.needsNewPassword" class="panel p-5" aria-labelledby="new-pw-h">
+        <div class="mb-4 flex gap-3">
+          <TriangleAlert class="mt-0.5 h-5 w-5 shrink-0 text-amber2" />
+          <div>
+            <h2 id="new-pw-h" class="font-semibold text-zinc-50">{{ t("settings.newPasswordHeading") }}</h2>
+            <p class="mt-0.5 text-sm text-zinc-400">{{ t("settings.newPasswordBody") }}</p>
           </div>
-
-          <div class="flex items-center gap-3">
-            <div class="flex-1">
-              <p class="text-sm text-zinc-200">Clear clipboard</p>
-              <p class="text-xs text-zinc-500">After copying a secret.</p>
-            </div>
-            <select v-model.number="settings.clipboardClearSeconds" class="field select w-auto" aria-label="Clear clipboard after">
-              <option :value="0">Never</option>
-              <option :value="15">15 seconds</option>
-              <option :value="45">45 seconds</option>
-              <option :value="90">90 seconds</option>
-            </select>
-          </div>
-
-          <p class="flex items-start gap-2 rounded-lg bg-panel-2 px-3 py-2.5 text-xs text-zinc-500">
-            <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint" />
-            Secrets stay on this device. Encrypted before disk or cloud.
-          </p>
         </div>
+        <PasswordChangeForm />
       </section>
 
-      <!-- Master password -->
-      <section class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="pw-h">
-        <h2 id="pw-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <KeyRound class="h-4.5 w-4.5 text-accent-2" /> Master password
-        </h2>
+      <section aria-labelledby="sec-h">
+        <h2 id="sec-h" class="section-title">{{ t("settings.security") }}</h2>
+        <div class="panel divide-y divide-line overflow-hidden">
+          <div class="row flex-wrap">
+            <span class="row-icon"><Timer class="h-4.5 w-4.5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] text-zinc-100">{{ t("settings.lockAutomatically") }}</p>
+              <p class="text-[13px] text-zinc-500">{{ lockText }}</p>
+            </div>
+            <div class="segmented w-full grid-cols-5 sm:w-auto" role="group" :aria-label="t('settings.lockAutomatically')">
+              <button
+                v-for="c in lockChoices"
+                :key="c.value"
+                type="button"
+                class="segment px-2"
+                :class="{ 'segment-active': settings.autoLockMinutes === c.value }"
+                :aria-pressed="settings.autoLockMinutes === c.value"
+                @click="settings.autoLockMinutes = c.value"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+          </div>
 
-        <form class="mt-4 space-y-4" @submit.prevent="changePassword">
-          <p v-if="changeError" class="alert-error">{{ changeError }}</p>
-          <PasswordField v-model="newPassword" label="New password" placeholder="12+ characters" autocomplete="new-password" />
-          <StrengthMeter :password="newPassword" show-checks />
-          <PasswordField v-model="confirmPassword" label="Confirm" placeholder="Repeat it" autocomplete="new-password" />
-          <button
-            type="submit"
-            class="btn btn-primary"
-            :disabled="!canChange"
-          >
-            {{ vault.needsNewPassword ? "Set password" : "Change password" }}
-          </button>
-          <p class="text-xs text-zinc-600">Recovery code keeps working.</p>
-        </form>
-      </section>
+          <div class="row flex-wrap">
+            <span class="row-icon"><ClipboardX class="h-4.5 w-4.5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] text-zinc-100">{{ t("settings.clearClipboard") }}</p>
+              <p class="text-[13px] text-zinc-500">{{ clearText }}</p>
+            </div>
+            <div class="segmented w-full grid-cols-4 sm:w-auto" role="group" :aria-label="t('settings.clearClipboard')">
+              <button
+                v-for="c in clearChoices"
+                :key="c.value"
+                type="button"
+                class="segment px-2"
+                :class="{ 'segment-active': settings.clipboardClearSeconds === c.value }"
+                :aria-pressed="settings.clipboardClearSeconds === c.value"
+                @click="settings.clipboardClearSeconds = c.value"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+          </div>
 
-      <!-- Backup & sync -->
-      <section class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="bk-h">
-        <h2 id="bk-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <Cloud class="h-4.5 w-4.5 text-accent-2" /> Backup &amp; sync
-        </h2>
-        <p class="mt-2 text-sm leading-relaxed text-zinc-400">
-          Backups are <strong class="text-zinc-200">encrypted files</strong>. Safe for Drive, iCloud or any folder.
-        </p>
-
-        <div class="mt-4 grid gap-3 sm:grid-cols-2">
-          <button class="flex items-start gap-3 rounded-xl border border-line-2 bg-panel-2 px-4 py-3.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-accent/60 hover:shadow-lift active:translate-y-0" @click="onExport">
-            <HardDriveUpload class="mt-0.5 h-5 w-5 shrink-0 text-accent-2" />
-            <span>
-              <span class="block text-sm font-medium text-zinc-100">Export backup</span>
-              <span class="mt-0.5 block text-xs text-zinc-500">Encrypted vault file.</span>
-            </span>
-          </button>
-          <button class="flex items-start gap-3 rounded-xl border border-line-2 bg-panel-2 px-4 py-3.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-accent/60 hover:shadow-lift active:translate-y-0" @click="onImport">
-            <HardDriveDownload class="mt-0.5 h-5 w-5 shrink-0 text-accent-2" />
-            <span>
-              <span class="block text-sm font-medium text-zinc-100">{{ confirmImport ? "Tap again to replace" : "Import backup" }}</span>
-              <span class="mt-0.5 block text-xs text-zinc-500">
-                {{ confirmImport ? "Replaces this device vault." : "Restore from a backup file." }}
+          <template v-if="!vault.needsNewPassword">
+            <div class="row">
+              <span class="row-icon"><Fingerprint class="h-4.5 w-4.5" /></span>
+              <div class="min-w-0 flex-1">
+                <p class="text-[15px] text-zinc-100">{{ t("settings.unlockWith", { name: biometricName }) }}</p>
+                <p class="text-[13px] text-zinc-500">{{ biometricText }}</p>
+              </div>
+              <Switch
+                :model-value="vault.biometric.available && vault.biometric.enabled"
+                :disabled="!vault.biometric.available"
+                :label="t('settings.unlockWith', { name: biometricName })"
+                @update:model-value="onBiometricSwitch"
+              />
+            </div>
+            <PinRow v-if="vault.pinSupported" />
+            <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="openDialog('password')">
+              <span class="row-icon"><KeyRound class="h-4.5 w-4.5" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] text-zinc-100">{{ t("settings.changePassword") }}</span>
+                <span class="block text-[13px] text-zinc-500">{{ t("settings.changePasswordDesc") }}</span>
               </span>
+              <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
+            </button>
+            <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="openDialog('recovery')">
+              <span class="row-icon"><LifeBuoy class="h-4.5 w-4.5" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] text-zinc-100">{{ t("settings.newRecoveryCode") }}</span>
+                <span class="block text-[13px] text-zinc-500">{{ t("settings.newRecoveryCodeDesc") }}</span>
+              </span>
+              <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
+            </button>
+            <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="router.push({ name: 'health' })">
+              <span class="row-icon"><HeartPulse class="h-4.5 w-4.5" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] text-zinc-100">{{ t("settings.passwordHealth") }}</span>
+                <span class="block text-[13px] text-zinc-500">{{ t("settings.passwordHealthDesc") }}</span>
+              </span>
+              <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
+            </button>
+          </template>
+        </div>
+      </section>
+
+      <section v-if="!isMobile" aria-labelledby="quick-h">
+        <h2 id="quick-h" class="section-title">{{ t("settings.quickAccess") }}</h2>
+        <div class="panel overflow-hidden">
+          <div class="row">
+            <span class="row-icon"><AppWindow class="h-4.5 w-4.5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] text-zinc-100">{{ t("settings.keepRunning") }}</p>
+              <p class="text-[13px] text-zinc-500">{{ t("settings.keepRunningDesc") }}</p>
+            </div>
+            <Switch v-model="settings.closeToTray" :label="t('settings.keepRunning')" />
+          </div>
+        </div>
+      </section>
+
+      <ExtensionSettings v-if="!isMobile && !vault.needsNewPassword" />
+
+      <section aria-labelledby="data-h">
+        <h2 id="data-h" class="section-title">{{ t("settings.yourData") }}</h2>
+        <div class="panel divide-y divide-line overflow-hidden">
+          <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="ui.importOpen = true">
+            <span class="row-icon"><FileUp class="h-4.5 w-4.5" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[15px] text-zinc-100">{{ t("settings.importFromAnotherApp") }}</span>
+              <span class="block text-[13px] text-zinc-500">{{ t("settings.importDesc") }}</span>
             </span>
+            <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
+          </button>
+          <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="exportOpen = true">
+            <span class="row-icon"><Download class="h-4.5 w-4.5" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[15px] text-zinc-100">{{ t("settings.exportOrBackup") }}</span>
+              <span class="block text-[13px] text-zinc-500">{{ t("settings.exportDesc") }}</span>
+            </span>
+            <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
+          </button>
+          <AutoBackupRow v-if="!isMobile && !vault.needsNewPassword" />
+          <GoogleDriveRow v-if="!isMobile && !vault.needsNewPassword" />
+          <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="confirmImport = true">
+            <span class="row-icon"><Upload class="h-4.5 w-4.5" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[15px] text-zinc-100">{{ t("settings.restoreBackup") }}</span>
+              <span class="block text-[13px] text-zinc-500">{{ t("settings.restoreBackupDesc") }}</span>
+            </span>
+            <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
           </button>
         </div>
+      </section>
 
-        <div class="mt-3.5 flex items-center gap-3 rounded-xl border border-line bg-panel-2 px-4 py-3">
-          <Cloud class="h-5 w-5 shrink-0 text-zinc-500" />
-          <p class="flex-1 text-sm text-zinc-400">
-            Automatic cloud sync
-            <span class="block text-xs text-zinc-600">For now, keep the backup in a synced folder.</span>
-          </p>
-          <span class="rounded-md border border-line bg-panel-3 px-2 py-1 text-[11px] text-zinc-500">Soon</span>
+      <section aria-labelledby="language-h">
+        <h2 id="language-h" class="section-title">{{ t("language.title") }}</h2>
+        <LanguagePicker />
+      </section>
+
+      <div class="panel divide-y divide-line overflow-hidden">
+        <UpdatesRow v-if="!isMobile" />
+        <div class="row items-start">
+          <span class="row-icon"><Keyboard class="h-4.5 w-4.5" /></span>
+          <div class="min-w-0 flex-1 pt-1">
+            <Disclosure v-model="shortcutsOpen" :label="t('settings.keyboardShortcuts')">
+              <dl class="space-y-2 text-sm">
+                <div v-for="s in SHORTCUTS" :key="s.keys" class="flex items-center justify-between gap-3">
+                  <dt class="text-zinc-400">{{ t(s.labelKey) }}</dt>
+                  <dd><kbd dir="ltr" class="rounded-md bg-panel-3 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-zinc-200">{{ s.keys }}</kbd></dd>
+                </div>
+              </dl>
+            </Disclosure>
+          </div>
         </div>
-      </section>
-
-      <!-- Session -->
-      <section class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="sess-h">
-        <h2 id="sess-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <Lock class="h-4.5 w-4.5 text-zinc-400" /> Session
-        </h2>
-        <dl class="mt-3 space-y-1.5 text-sm">
-          <div class="flex justify-between"><dt class="text-zinc-500">Vault revision</dt><dd class="font-mono text-zinc-200">{{ vault.revision ?? "—" }}</dd></div>
-          <div class="flex justify-between"><dt class="text-zinc-500">Items</dt><dd class="text-zinc-200">{{ vault.items.filter((i) => !i.deletedAt).length }}</dd></div>
-          <div class="flex justify-between"><dt class="text-zinc-500">Platform</dt><dd class="text-zinc-200">{{ vault.mode === "tauri" ? "Desktop / mobile app" : "Browser demo" }}</dd></div>
-        </dl>
-        <button class="btn btn-secondary mt-4" @click="onLock">
-          <Lock class="h-4 w-4" /> Lock now
+        <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="onLock">
+          <span class="row-icon"><Lock class="h-4.5 w-4.5" /></span>
+          <span class="min-w-0 flex-1 text-[15px] text-zinc-100">{{ t("settings.lockNow") }}</span>
         </button>
-      </section>
+      </div>
+
+      <p class="text-center text-xs text-zinc-600">{{ t("settings.footer") }}</p>
     </div>
+
+    <ExportModal v-if="exportOpen" :backup="onExport" @close="exportOpen = false" />
+
+    <Modal v-if="dialog === 'password'" :title="t('settings.changePassword')" @close="closeDialog">
+      <div class="overflow-y-auto px-5 pt-2 pb-6 sm:px-6">
+        <PasswordChangeForm @done="dialog = null" />
+      </div>
+    </Modal>
+
+    <Modal v-if="dialog === 'recovery'" :title="t('settings.newRecoveryCode')" :busy="vault.busy" @close="closeDialog">
+      <form class="space-y-4 overflow-y-auto px-5 pt-2 pb-6 sm:px-6" @submit.prevent="onNewRecoveryCode">
+        <p class="text-sm text-zinc-400">{{ t("settings.newRecoveryBody") }}</p>
+        <PasswordField v-model="recoveryPassword" :label="t('settings.currentPassword')" autocomplete="current-password" />
+        <p v-if="recoveryError" class="alert-error" role="alert">{{ recoveryError }}</p>
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!recoveryPassword || vault.busy">
+          {{ t("settings.createNewCode") }}
+        </button>
+      </form>
+    </Modal>
+
+    <Modal v-if="dialog === 'biometric'" :title="t('settings.biometricEnableTitle', { name: biometricName })" :busy="vault.busy" @close="closeDialog">
+      <form class="space-y-4 overflow-y-auto px-5 pt-2 pb-6 sm:px-6" @submit.prevent="onEnableBiometric">
+        <p class="text-sm text-zinc-400">{{ t("settings.biometricEnableBody", { name: biometricName }) }}</p>
+        <PasswordField v-model="biometricPassword" :label="t('unlock.masterPassword')" autocomplete="current-password" />
+        <p v-if="biometricError" class="alert-error" role="alert">{{ biometricError }}</p>
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!biometricPassword || vault.busy">
+          {{ t("settings.turnOn") }}
+        </button>
+      </form>
+    </Modal>
+
+    <ConfirmDialog
+      v-if="confirmImport"
+      :title="t('settings.replaceVaultTitle')"
+      :message="t('settings.replaceVaultMessage')"
+      :confirm-label="t('settings.chooseBackup')"
+      @confirm="onImport"
+      @cancel="confirmImport = false"
+    />
   </div>
 </template>

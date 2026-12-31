@@ -43,11 +43,12 @@ CLI (see [MOBILE.md](MOBILE.md)).
   confined to this store + `lib/api.ts`, so views never care which
   backend is behind them.
 - `stores/settings.ts` — auto-lock minutes, clipboard-clear timeout,
-  theme; persisted in `localStorage` (non-secret UI prefs only).
+  list order; persisted in `localStorage` (non-secret UI prefs only).
 - `stores/ui.ts` — search query, sidebar filter, editor modal state.
 - `lib/api.ts` — typed `invoke()` wrappers + snake_case↔camelCase mapping.
-- `lib/clipboard.ts` — copy with timed clearing (only clears if the
-  clipboard still matches what Clauth copied).
+- `lib/clipboard.ts` — asks Rust to copy; `src-tauri/src/clipboard.rs`
+  owns the timed clearing. `src-tauri/src/storage.rs` owns vault writes
+  and the local copies.
 - `lib/totp.ts`, `lib/generator.ts` — demo-mode mirrors of the Rust
   implementations. **Not** used in the shipped app.
 
@@ -82,8 +83,8 @@ CLI (see [MOBILE.md](MOBILE.md)).
   `vault_reveal` once to prefill fields. On save, empty/absent secret
   fields mean *"preserve what is stored"* (merge happens in Rust), so a
   redacted save can never wipe a password by accident.
-- **Copy:** reveal → clipboard plugin → scheduled clear (see
-  `lib/clipboard.ts`).
+- **Copy:** reveal → `clipboard_copy` command → scheduled clear (see
+  `src-tauri/src/clipboard.rs`).
 - **TOTP tick:** Authenticator view calls `totp_now` per item every
   second; codes roll over on the period boundary, progress ring shows
   countdown.

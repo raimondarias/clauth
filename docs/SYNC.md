@@ -15,11 +15,25 @@ passwords, TOTP secrets, or the master password, and never hold a key.
   today and you effectively have manual multi-device sync. The Settings
   UI says exactly this.
 
-## Next: automatic provider sync
+## Shipped: Google Drive backups
+
+Desktop builds with Google credentials can upload the envelope to the
+Drive `appDataFolder` after every save: one file per day and installation,
+newest 14 kept. A new device can restore from the list. The refresh token
+lives inside the encrypted vault. See SECURITY.md.
+
+To build with it, create a Google Cloud project with the Drive API enabled
+and an OAuth client of type **Desktop app**, then set
+`CLAUTH_GOOGLE_CLIENT_ID` and `CLAUTH_GOOGLE_CLIENT_SECRET` in `.env` or the
+environment (release builds read them from repository secrets). While the
+consent screen is in **Testing**, only listed test users can sign in and the
+sign-in expires after 7 days.
+
+## Next: two-way sync
 
 | Provider | Mechanism | Scope | Notes |
 |---|---|---|---|
-| Google Drive | Drive API v3, `appDataFolder` | App-private (invisible in My Drive) | OAuth installed-app flow; client IDs via env (see `.env.example`). Refresh token stored in OS keychain. |
+| Google Drive | Drive API v3, `appDataFolder` | App-private (invisible in My Drive) | OAuth installed-app flow; client IDs via env (see `.env.example`). Backups shipped; sync pending. |
 | iCloud (Apple) | ubiquity container (`NSUbiquitousKeyValueStore` / iCloud Documents) | Per-Apple-ID container | macOS/iOS only; needs entitlements in the generated native projects. |
 | Generic folder | User-picked synced folder (Drive desktop, Dropbox, Syncthing…) | User-visible folder | Zero OAuth; recommended fallback everywhere, incl. Linux. |
 

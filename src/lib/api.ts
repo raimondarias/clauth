@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AutoBackupStatus,
+  BiometricStatus,
+  DriveRestoreList,
+  GoogleStatus,
+  ExtensionStatus,
+  Group,
+  HealthReport,
   PasswordOptions,
   RevealResult,
   TotpConfig,
@@ -10,6 +17,9 @@ import type {
 
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Phones and tablets have no tray, global shortcut or browser extension. */
+export const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
 
 // ---------- snake_case mapping for the Rust commands ----------
 
@@ -29,6 +39,7 @@ interface RustItem {
   username?: string;
   password?: string;
   url?: string;
+  cardholder_name?: string;
   card_number?: string;
   card_expiry?: string;
   card_cvc?: string;
@@ -36,6 +47,7 @@ interface RustItem {
   tags: string[];
   folder?: string;
   favorite: boolean;
+  pinned?: boolean;
   deleted_at?: number;
   totp?: RustTotp;
   has_password?: boolean;
@@ -52,6 +64,7 @@ function toFrontend(item: RustItem): VaultItem {
     username: item.username,
     password: item.password,
     url: item.url,
+    cardholderName: item.cardholder_name,
     cardNumber: item.card_number,
     cardExpiry: item.card_expiry,
     cardCvc: item.card_cvc,
@@ -59,6 +72,7 @@ function toFrontend(item: RustItem): VaultItem {
     tags: item.tags ?? [],
     folder: item.folder,
     favorite: item.favorite,
+    pinned: item.pinned,
     deletedAt: item.deleted_at,
     totp: item.totp
       ? {
@@ -87,6 +101,7 @@ function toRust(item: VaultItem): RustItem {
     // ""      = user explicitly cleared the field.
     password: item.password,
     url: item.url,
+    cardholder_name: item.cardholderName,
     card_number: item.cardNumber,
     card_expiry: item.cardExpiry,
     card_cvc: item.cardCvc,
@@ -94,6 +109,7 @@ function toRust(item: VaultItem): RustItem {
     tags: item.tags,
     folder: item.folder,
     favorite: item.favorite,
+    pinned: item.pinned ?? false,
     deleted_at: item.deletedAt,
     totp: item.totp
       ? {
@@ -135,22 +151,35 @@ export async function tauriUnlockRecovery(code: string): Promise<void> {
   await invoke("vault_unlock_recovery", { recoveryCode: code });
 }
 
-export async function tauriSetPassword(newPassword: string): Promise<void> {
-  await invoke("vault_set_password", { newPassword });
+export async function tauriSetPassword(currentPassword: string | null, newPassword: string): Promise<void> {
+  await invoke("vault_set_password", { currentPassword, newPassword });
+}
+
+export async function tauriNewRecoveryCode(password: string): Promise<string> {
+  const r = await invoke<{ recovery_code: string }>("vault_new_recovery_code", { password });
+  return r.recovery_code;
+}
+
+export async function tauriSaveRecoveryCode(destination: string, recoveryCode: string): Promise<void> {
+  await invoke("recovery_code_save", { destination, recoveryCode });
+}
+
+export async function tauriClipboardCopy(text: string, clearAfterSecs: number): Promise<void> {
+  await invoke("clipboard_copy", { text, clearAfterSecs });
 }
 
 export async function tauriLock(): Promise<void> {
   await invoke("vault_lock");
 }
 
-export async function tauriGetItems(): Promise<VaultItem[]> {
-  const data = await invoke<{ version: number; items: RustItem[] }>("vault_get");
-  return data.items.map(toFrontend);
+export async function tauriGetData(): Promise<{ items: VaultItem[]; groups: Group[] }> {
+  const data = await invoke<{ version: number; items: RustItem[]; groups?: Group[] }>("vault_get");
+  return { items: data.items.map(toFrontend), groups: data.groups ?? [] };
 }
 
-export async function tauriSaveItems(items: VaultItem[]): Promise<number> {
+export async function tauriSaveData(items: VaultItem[], groups: Group[]): Promise<number> {
   return invoke<number>("vault_save", {
-    data: { version: 1, items: items.map(toRust) },
+    data: { version: 1, items: items.map(toRust), groups },
   });
 }
 
@@ -170,7 +199,8 @@ export async function tauriReveal(id: string): Promise<RevealResult> {
 }
 
 export async function tauriTotpNow(id: string): Promise<TotpNow> {
-  return invoke<TotpNow>("totp_now", { id });
+  const { remaining_secs, ...rest } = await invoke<Omit<TotpNow, "remainingSecs"> & { remaining_secs: number }>("totp_now", { id });
+  return { ...rest, remainingSecs: remaining_secs };
 }
 
 export async function tauriParseOtpauth(uri: string): Promise<TotpConfig> {
@@ -231,4 +261,113 @@ export async function tauriImportFile(source: string, passphrase?: string): Prom
 
 export async function tauriImportTotpText(text: string): Promise<ImportResult> {
   return invoke<ImportResult>("import_totp_text_cmd", { text });
+}
+
+export async function tauriBiometricStatus(): Promise<BiometricStatus> {
+  return invoke<BiometricStatus>("biometric_status");
+}
+
+export async function tauriBiometricEnable(password: string): Promise<void> {
+  await invoke("biometric_enable", { password });
+}
+
+export async function tauriBiometricDisable(): Promise<void> {
+  await invoke("biometric_disable");
+}
+
+export async function tauriUnlockBiometric(): Promise<void> {
+  await invoke("vault_unlock_biometric");
+}
+
+export async function tauriPasswordHealth(): Promise<HealthReport> {
+  return invoke<HealthReport>("password_health");
+}
+
+export async function tauriAutoBackupStatus(): Promise<AutoBackupStatus> {
+  return invoke<AutoBackupStatus>("auto_backup_status");
+}
+
+export async function tauriAutoBackupSet(folder: string | null): Promise<AutoBackupStatus> {
+  return invoke<AutoBackupStatus>("auto_backup_set", { folder });
+}
+
+export type GoogleAction = "google_status" | "google_connect" | "google_disconnect" | "google_backup_now";
+
+export async function tauriGoogle(action: GoogleAction): Promise<GoogleStatus> {
+  return invoke<GoogleStatus>(action);
+}
+
+export async function tauriGoogleCancel(): Promise<void> {
+  await invoke("google_cancel");
+}
+
+export async function tauriGoogleRestoreList(): Promise<DriveRestoreList> {
+  return invoke<DriveRestoreList>("google_restore_list");
+}
+
+export async function tauriGoogleRestore(id: string): Promise<void> {
+  await invoke("google_restore", { id });
+}
+
+export type ExportFormat = "csv" | "pgp";
+
+export async function tauriExportPlain(args: {
+  destination: string;
+  format: ExportFormat;
+  password: string;
+  passphrase: string | null;
+}): Promise<void> {
+  await invoke("vault_export_plain", args);
+}
+
+export interface AvailableUpdate {
+  version: string;
+  notes: string | null;
+}
+
+export async function tauriUpdateCheck(): Promise<AvailableUpdate | null> {
+  return invoke<AvailableUpdate | null>("update_check");
+}
+
+export async function tauriUpdateInstall(): Promise<void> {
+  await invoke("update_install");
+}
+
+export interface PinStatus {
+  /** A PIN is set; only known while unlocked. */
+  enabled: boolean;
+  /** The PIN can open the vault right now. */
+  ready: boolean;
+}
+
+export async function tauriPinStatus(): Promise<PinStatus> {
+  return invoke<PinStatus>("pin_status");
+}
+
+export async function tauriPinSet(password: string, pin: string | null): Promise<void> {
+  await invoke("pin_set", { password, pin });
+}
+
+export async function tauriUnlockPin(pin: string): Promise<void> {
+  await invoke("vault_unlock_pin", { pin });
+}
+
+export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {
+  await invoke("set_close_to_tray", { enabled });
+}
+
+export async function tauriExtensionStatus(): Promise<ExtensionStatus> {
+  return invoke<ExtensionStatus>("extension_status");
+}
+
+export async function tauriExtensionConnect(): Promise<string[]> {
+  return invoke<string[]>("extension_connect");
+}
+
+export async function tauriExtensionDisconnect(): Promise<void> {
+  await invoke("extension_disconnect");
+}
+
+export async function tauriExtensionPairDecide(code: string, allow: boolean): Promise<void> {
+  await invoke("extension_pair_decide", { code, allow });
 }

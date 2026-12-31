@@ -1,0 +1,22 @@
+[package]
+name = "clauth-biometric"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Seals a key behind Touch ID (Secure Enclave) or Windows Hello."
+
+# Does not inherit the workspace lints: calling into the platform needs FFI,
+# which is confined to this crate.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[dependencies]
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+rand = "0.8"
+sha2 = "0.10"
+chacha20poly1305 = "0.10"
+windows = { version = "0.62", features = ["Security_Credentials", "Security_Cryptography", "Storage_Streams"] }

@@ -604,6 +604,9 @@ fn proton_json_value_to_items(data: &Value) -> Result<ImportReport> {
     Ok(report(items, warnings, skipped))
 }
 
+/// Largest decompressed export accepted from a ZIP entry or PGP message.
+const MAX_EXPORT_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Proton Pass ZIP export. Unencrypted archives contain
 /// `Proton Pass/data.json`; encrypted ones contain
 /// `Proton Pass/data.pgp` (armored, symmetrically encrypted with the
@@ -622,18 +625,18 @@ pub fn import_proton_zip(zip_bytes: &[u8], passphrase: Option<&str>) -> Result<I
         let lower = name.to_lowercase();
         // Guard against zip bombs: refuse entries that claim a huge
         // uncompressed size before allocating anything.
-        const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
         if (lower.ends_with("data.json") || lower.ends_with("data.pgp"))
-            && entry.size() > MAX_ENTRY_BYTES
+            && entry.size() > MAX_EXPORT_BYTES
         {
             return Err(CoreError::InvalidInput("export entry is too large".into()));
         }
         if lower.ends_with("data.json") {
             let mut s = String::new();
-            entry
+            (&mut entry)
+                .take(MAX_EXPORT_BYTES + 1)
                 .read_to_string(&mut s)
                 .map_err(|e| CoreError::InvalidInput(format!("could not read data.json: {e}")))?;
-            if s.len() as u64 > MAX_ENTRY_BYTES {
+            if s.len() as u64 > MAX_EXPORT_BYTES {
                 return Err(CoreError::InvalidInput("export entry is too large".into()));
             }
             json_text = Some(s);
@@ -646,7 +649,8 @@ pub fn import_proton_zip(zip_bytes: &[u8], passphrase: Option<&str>) -> Result<I
                 )
             })?;
             let mut armored = String::new();
-            entry
+            (&mut entry)
+                .take(MAX_EXPORT_BYTES)
                 .read_to_string(&mut armored)
                 .map_err(|e| CoreError::InvalidInput(format!("could not read data.pgp: {e}")))?;
             let plain = decrypt_pgp_symmetric(&armored, passphrase)?;
@@ -667,42 +671,34 @@ pub fn import_proton_zip(zip_bytes: &[u8], passphrase: Option<&str>) -> Result<I
 }
 
 /// Decrypts an armored OpenPGP message encrypted symmetrically with a
-/// passphrase (Proton Pass export format). Uses the `pgp` crate with
-/// symmetric + AES + SHA-2 features only.
+/// passphrase (Proton Pass export format).
+///
+/// The output is capped: a small hostile message can otherwise inflate
+/// into gigabytes through OpenPGP compression.
 pub fn decrypt_pgp_symmetric(armored: &str, passphrase: &str) -> Result<Vec<u8>> {
-    use pgp::composed::Deserializable;
-    use pgp::Message;
-    use std::io::Cursor;
+    use pgp::composed::Message;
+    use pgp::types::Password;
 
-    let trimmed = armored.trim();
-    let (parsed, _headers) = Message::from_armor_single(Cursor::new(trimmed.as_bytes()))
+    let wrong =
+        || CoreError::InvalidInput("could not decrypt PGP export: wrong passphrase?".into());
+    let unreadable = || CoreError::InvalidInput("decrypted PGP export could not be read".into());
+
+    let (message, _headers) = Message::from_armor(armored.trim().as_bytes())
         .map_err(|_| CoreError::InvalidInput("could not read PGP message".into()))?;
+    let mut message = message
+        .decrypt_with_password(&Password::from(passphrase))
+        .map_err(|_| wrong())?;
+    if message.is_compressed() {
+        message = message.decompress().map_err(|_| unreadable())?;
+    }
 
-    let pw = passphrase.to_string();
-    let decrypter = parsed.decrypt_with_password(|| pw.clone()).map_err(|_| {
-        CoreError::InvalidInput("could not decrypt PGP export — wrong passphrase?".into())
-    })?;
-
-    // MessageDecrypter yields Result<Message> chunks; collect the literal.
     let mut plain = Vec::new();
-    for chunk in decrypter {
-        let msg = chunk.map_err(|_| {
-            CoreError::InvalidInput("could not decrypt PGP export — wrong passphrase?".into())
-        })?;
-        let decompressed = msg.decompress().map_err(|_| {
-            CoreError::InvalidInput("decrypted PGP export could not be read".into())
-        })?;
-        match decompressed {
-            Message::Literal(data) => plain.extend_from_slice(data.data()),
-            Message::Compressed(_) => {
-                if let Some(content) = decompressed.get_content().map_err(|_| {
-                    CoreError::InvalidInput("decrypted PGP export could not be read".into())
-                })? {
-                    plain.extend_from_slice(&content);
-                }
-            }
-            _ => {}
-        }
+    (&mut message)
+        .take(MAX_EXPORT_BYTES + 1)
+        .read_to_end(&mut plain)
+        .map_err(|_| wrong())?;
+    if plain.len() as u64 > MAX_EXPORT_BYTES {
+        return Err(CoreError::InvalidInput("export is too large".into()));
     }
     if plain.is_empty() {
         return Err(CoreError::InvalidInput(

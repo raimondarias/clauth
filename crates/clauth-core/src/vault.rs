@@ -49,6 +49,9 @@ pub struct VaultItem {
     pub folder: Option<String>,
     #[serde(default)]
     pub favorite: bool,
+    /// Kept at the top of lists.
+    #[serde(default)]
+    pub pinned: bool,
     /// Unix seconds. Trash is a soft delete so undo stays possible.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<u64>,
@@ -83,12 +86,28 @@ impl VaultItem {
             tags: Vec::new(),
             folder: None,
             favorite: false,
+            pinned: false,
             deleted_at: None,
             totp: None,
             has_password_hint: None,
             has_totp_hint: None,
             created_at: now_unix,
             updated_at: now_unix,
+        }
+    }
+
+    /// An empty string is how a caller clears a field (`None` means
+    /// "preserve"). Call after merging so blanks are not persisted.
+    fn drop_empty_fields(&mut self) {
+        for field in [
+            &mut self.password,
+            &mut self.cardholder_name,
+            &mut self.card_number,
+            &mut self.card_cvc,
+        ] {
+            if field.as_deref() == Some("") {
+                *field = None;
+            }
         }
     }
 
@@ -132,10 +151,23 @@ pub struct VaultItemView {
     pub has_totp: bool,
 }
 
+/// Appearance of a group. Items join a group through `VaultItem::folder`,
+/// which holds the group name. Kept inside the encrypted payload because
+/// group names are private too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultDataView {
     pub version: u32,
     pub items: Vec<VaultItemView>,
+    pub groups: Vec<Group>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +175,43 @@ pub struct VaultData {
     pub version: u32,
     #[serde(default)]
     pub items: Vec<VaultItem>,
+    /// `None` in an incoming save means "leave the groups as they are".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<Group>>,
+    /// Owned by the backend: never taken from an incoming save and never
+    /// part of [`VaultDataView`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<CloudLink>,
+    /// The quick-unlock PIN, kept so it can be re-armed after the master
+    /// password was entered. Owned by the backend, like `cloud`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_pin: Option<QuickPin>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct QuickPin(pub String);
+
+impl std::fmt::Debug for QuickPin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("QuickPin(redacted)")
+    }
+}
+
+/// Link to the cloud account that receives encrypted backups. It lives in the
+/// vault so the token is encrypted at rest like any other secret.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CloudLink {
+    pub email: String,
+    pub refresh_token: String,
+    /// Names this installation's backup files, so two installations never
+    /// overwrite each other's copies.
+    pub backup_id: String,
+}
+
+impl std::fmt::Debug for CloudLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CloudLink(redacted)")
+    }
 }
 
 impl Default for VaultData {
@@ -150,6 +219,9 @@ impl Default for VaultData {
         Self {
             version: VAULT_DATA_VERSION,
             items: Vec::new(),
+            groups: None,
+            cloud: None,
+            quick_pin: None,
         }
     }
 }
@@ -181,6 +253,7 @@ impl VaultData {
             if item.totp.is_none() && keep_totp {
                 item.totp = existing.totp.take();
             }
+            item.drop_empty_fields();
             // Preserve creation time on edits.
             item.created_at = existing.created_at;
             *existing = item;
@@ -224,6 +297,7 @@ impl VaultData {
     pub fn redacted_view(&self) -> VaultDataView {
         VaultDataView {
             version: self.version,
+            groups: self.groups.clone().unwrap_or_default(),
             items: self
                 .items
                 .iter()
@@ -245,6 +319,9 @@ impl VaultData {
         let mut merged = VaultData {
             version: incoming.version,
             items: Vec::with_capacity(incoming.items.len()),
+            groups: incoming.groups.or_else(|| self.groups.clone()),
+            cloud: self.cloud.clone(),
+            quick_pin: self.quick_pin.clone(),
         };
         for mut item in incoming.items {
             if let Some(old) = self.get(item.id) {
@@ -274,6 +351,7 @@ impl VaultData {
                 }
                 item.created_at = old.created_at;
             }
+            item.drop_empty_fields();
             merged.items.push(item);
         }
         merged
@@ -465,6 +543,54 @@ mod tests {
     }
 
     #[test]
+    fn empty_string_clears_a_secret() {
+        let mut data = VaultData::default();
+        let mut item = VaultItem::new(ItemKind::Card, "Visa", 1);
+        item.card_number = Some("4111111111111111".into());
+        item.card_cvc = Some("123".into());
+        data.upsert(item.clone(), 1);
+
+        let mut edited = item.redacted();
+        edited.card_cvc = Some(String::new());
+        let mut incoming = data.clone();
+        incoming.items = vec![edited];
+        let merged = data.merge_preserving_secrets(incoming);
+        assert_eq!(merged.items[0].card_cvc, None);
+        assert_eq!(
+            merged.items[0].card_number.as_deref(),
+            Some("4111111111111111")
+        );
+    }
+
+    #[test]
+    fn groups_survive_saves_that_do_not_mention_them() {
+        let group = Group {
+            name: "Work".into(),
+            color: "blue".into(),
+            icon: "briefcase".into(),
+        };
+        let data = VaultData {
+            groups: Some(vec![group.clone()]),
+            ..VaultData::default()
+        };
+
+        let merged = data.merge_preserving_secrets(VaultData::default());
+        assert_eq!(merged.redacted_view().groups, vec![group]);
+
+        let cleared = data.merge_preserving_secrets(VaultData {
+            groups: Some(Vec::new()),
+            ..VaultData::default()
+        });
+        assert!(cleared.redacted_view().groups.is_empty());
+    }
+
+    #[test]
+    fn payload_without_groups_still_loads() {
+        let data: VaultData = serde_json::from_str(r#"{"version":1,"items":[]}"#).unwrap();
+        assert!(data.groups.is_none());
+    }
+
+    #[test]
     fn dedupe_key_is_stable_and_content_sensitive() {
         let a = {
             let mut i = VaultItem::new(ItemKind::Login, "GitHub", 1);
@@ -485,5 +611,41 @@ mod tests {
         let mut d = a.clone();
         d.url = Some("https://github.com".into());
         assert_ne!(dedupe_key(&a), dedupe_key(&d), "different url");
+    }
+
+    #[test]
+    fn incoming_saves_cannot_set_or_drop_the_cloud_link() {
+        let link = |token: &str| CloudLink {
+            email: "a@example.com".into(),
+            refresh_token: token.into(),
+            backup_id: "1".into(),
+        };
+        let stored = VaultData {
+            cloud: Some(link("kept")),
+            ..VaultData::default()
+        };
+        for incoming in [None, Some(link("injected"))] {
+            let merged = stored.merge_preserving_secrets(VaultData {
+                cloud: incoming,
+                ..VaultData::default()
+            });
+            assert_eq!(merged.cloud.unwrap().refresh_token, "kept");
+        }
+    }
+
+    #[test]
+    fn pinned_survives_a_save_and_defaults_off() {
+        let mut item = VaultItem::new(ItemKind::Login, "a", 1);
+        item.pinned = true;
+        let stored = VaultData::default();
+        let merged = stored.merge_preserving_secrets(VaultData {
+            items: vec![item],
+            ..VaultData::default()
+        });
+        let mut json = serde_json::to_value(&merged.items[0]).unwrap();
+        assert_eq!(json["pinned"], true);
+        // Vaults written before pinning existed.
+        json.as_object_mut().unwrap().remove("pinned");
+        assert!(!serde_json::from_value::<VaultItem>(json).unwrap().pinned);
     }
 }

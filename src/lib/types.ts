@@ -24,6 +24,7 @@ export interface VaultItem {
   username?: string;
   password?: string;
   url?: string;
+  cardholderName?: string;
   cardNumber?: string;
   cardExpiry?: string;
   cardCvc?: string;
@@ -31,12 +32,21 @@ export interface VaultItem {
   tags: string[];
   folder?: string;
   favorite: boolean;
+  /** Kept at the top of lists. */
+  pinned?: boolean;
   deletedAt?: number;
   totp?: TotpConfig;
   hasPassword: boolean;
   hasTotp: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Appearance of a group. Items join it through `VaultItem.folder`. */
+export interface Group {
+  name: string;
+  color: string;
+  icon: string;
 }
 
 export interface VaultStatus {
@@ -67,4 +77,59 @@ export interface PasswordOptions {
   includeDigits: boolean;
   includeSymbols: boolean;
   excludeAmbiguous: boolean;
+}
+
+export interface BiometricStatus {
+  /** "Touch ID", "Windows Hello" or "Biometrics". */
+  name: string;
+  available: boolean;
+  enabled: boolean;
+}
+
+/** Item ids only; password material never leaves the backend. */
+export interface HealthReport {
+  /** Logins that were checked. */
+  checked: number;
+  weak: string[];
+  /** Each inner list shares one password. */
+  reused: string[][];
+}
+
+export interface AutoBackupStatus {
+  folder: string | null;
+  /** Unix seconds. */
+  last_success: number | null;
+  last_error: string | null;
+}
+
+export interface PairRequest {
+  browser: string;
+  code: string;
+}
+
+export interface ExtensionStatus {
+  browsers: string[];
+  pending: PairRequest | null;
+}
+
+export interface GoogleStatus {
+  /** False when the build has no Google credentials. */
+  configured: boolean;
+  email: string | null;
+  /** Unix seconds. */
+  last_success: number | null;
+  last_error: string | null;
+  syncing: boolean;
+}
+
+export interface DriveBackup {
+  id: string;
+  name: string;
+  /** RFC 3339. */
+  modified_time: string;
+}
+
+export interface DriveRestoreList {
+  email: string;
+  backups: DriveBackup[];
 }

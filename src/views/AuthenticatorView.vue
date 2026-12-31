@@ -1,26 +1,56 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { ShieldCheck, Copy, Plus, Pencil, Trash2, SearchX, QrCode } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { ShieldCheck, Plus, Pencil, Trash2, SearchX, Eye, EyeOff, Pin, PinOff } from "lucide-vue-next";
+import CopyGlyph from "@/components/CopyGlyph.vue";
+import CountdownRing from "@/components/CountdownRing.vue";
+import GroupIcon from "@/components/GroupIcon.vue";
+import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
-import type { VaultItem } from "@/lib/types";
+import { formatCode } from "@/lib/format";
+import { useCopied } from "@/lib/useCopied";
+import type { TotpNow, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const { t } = useI18n();
+const { copied, run } = useCopied();
 
-const codes = ref<Record<string, { code: string; remainingSecs: number; period: number }>>({});
+const codes = ref<Record<string, TotpNow>>({});
 let timer: ReturnType<typeof setInterval> | null = null;
 
+/** Codes are hidden until asked for; leaving the page hides them again. */
+const shown = ref(new Set<string>());
+
+function toggleShown(id: string) {
+  if (!shown.value.delete(id)) shown.value.add(id);
+}
+
+// Pinned first; the sort is stable, so the rest keep their order.
 const totpItems = computed(() =>
-  vault.items.filter((i) => !i.deletedAt && (i.kind === "totp" || i.hasTotp)),
+  vault.items
+    .filter((i) => !i.deletedAt && (i.kind === "totp" || i.hasTotp))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)),
+);
+
+const codeGroups = computed(() => vault.groups.filter((g) => totpItems.value.some((i) => i.folder === g.name)));
+
+watch(
+  () => codeGroups.value.map((g) => g.name),
+  (names) => {
+    if (ui.codesGroup && !names.includes(ui.codesGroup)) ui.codesGroup = "";
+  },
+  { immediate: true },
 );
 
 const filtered = computed(() => {
+  const list = ui.codesGroup ? totpItems.value.filter((i) => i.folder === ui.codesGroup) : totpItems.value;
   const q = ui.query.trim().toLowerCase();
-  if (!q) return totpItems.value;
-  return totpItems.value.filter((i) =>
+  if (!q) return list;
+  return list.filter((i) =>
     [i.title, i.totp?.issuer ?? "", i.totp?.account ?? "", i.username ?? ""]
       .join(" ")
       .toLowerCase()
@@ -48,105 +78,117 @@ onBeforeUnmount(() => {
   if (timer) clearInterval(timer);
 });
 
+// A newly added code must not wait for the next tick.
+vault.$subscribe(() => {
+  if (totpItems.value.some((i) => !codes.value[i.id])) void refreshAll();
+});
+
 function displayName(item: VaultItem): string {
   return item.totp?.issuer?.trim() || item.title;
 }
 
 function subtitle(item: VaultItem): string {
-  return item.totp?.account?.trim() || item.username || item.title;
+  return item.totp?.account?.trim() || item.username || (item.title !== displayName(item) ? item.title : "");
 }
 
-function formatCode(code: string): string {
-  if (code.length === 6) return `${code.slice(0, 3)} ${code.slice(3)}`;
-  if (code.length === 8) return `${code.slice(0, 4)} ${code.slice(4)}`;
-  return code;
+function subtitleLtr(item: VaultItem): boolean {
+  return !!(item.totp?.account?.trim() || item.username);
 }
 
-function progress(item: VaultItem): number {
-  const c = codes.value[item.id];
-  if (!c || c.period === 0) return 0;
-  return ((c.period - c.remainingSecs) / c.period) * 100;
-}
-
-async function onCopy(item: VaultItem) {
+async function copyCode(item: VaultItem): Promise<boolean> {
   const code = codes.value[item.id]?.code;
-  if (code) await copyText(code, "One-time code copied");
-  else toast("Code not ready yet", "error");
+  if (code) return copyText(code, t("copy.codeCopied"));
+  toast(t("auth.codeNotReady"), "error");
+  return false;
 }
 </script>
 
 <template>
   <div class="flex h-full flex-col overflow-y-auto">
-    <div class="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-50">
-            <ShieldCheck class="h-5.5 w-5.5 text-mint" /> Authenticator
-          </h1>
-          <p class="mt-1 max-w-xl text-sm text-zinc-500">Codes from your vault. Refresh every 30s.</p>
-        </div>
-        <button
-          class="btn btn-primary"
-          @click="ui.openEditor({ item: null, kind: 'totp' })"
-        >
-          <Plus class="h-4 w-4" /> Add code
+    <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pt-2 pb-8 sm:px-6">
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="page-title">{{ t("nav.authenticator") }}</h1>
+        <button v-if="totpItems.length" class="btn btn-primary" @click="ui.openEditor({ item: null, kind: 'totp' })">
+          <Plus class="h-4 w-4" /> {{ t("auth.addCode") }}
         </button>
       </div>
 
-      <div v-if="filtered.length === 0" class="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-2 px-6 py-14 text-center">
-        <SearchX v-if="ui.query" class="h-8 w-8 text-zinc-600" />
-        <QrCode v-else class="h-8 w-8 text-zinc-600" />
-        <p class="text-sm text-zinc-400">
-          {{ ui.query ? `No results for “${ui.query}”.` : "No codes yet." }}
-        </p>
-        <p v-if="!ui.query" class="max-w-md text-xs leading-relaxed text-zinc-600">
-          Add a code from a site QR or setup key.
-          <code class="rounded bg-panel-3 px-1 py-0.5 font-mono text-zinc-300">otpauth://</code> Paste the otpauth link or secret.
-        </p>
+      <div v-if="codeGroups.length" role="group" :aria-label="t('auth.filterByGroup')" class="-mx-1 mt-3 flex shrink-0 gap-1.5 overflow-x-auto p-1">
         <button
-          v-if="!ui.query"
-          class="btn btn-primary mt-1"
-          @click="ui.openEditor({ item: null, kind: 'totp' })"
+          v-for="name in ['', ...codeGroups.map((g) => g.name)]"
+          :key="name"
+          type="button"
+          class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] whitespace-nowrap transition-colors"
+          :class="ui.codesGroup === name ? 'border-accent bg-accent-soft text-white' : 'border-transparent bg-panel text-zinc-400 hover:bg-panel-2 hover:text-zinc-100'"
+          :aria-pressed="ui.codesGroup === name"
+          @click="ui.codesGroup = name"
         >
-          <Plus class="h-4 w-4" /> Add code
+          <GroupIcon v-if="name" :name="name" class="h-3.5 w-3.5" />
+          {{ name || t("auth.all") }}
         </button>
       </div>
 
-      <div v-else class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <article
-          v-for="item in filtered"
-          :key="item.id"
-          class="group relative overflow-hidden rounded-2xl border border-line bg-panel p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-line-2 hover:shadow-lift"
-        >
-          <div class="flex items-start gap-3">
-            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-mint/10 text-sm font-semibold text-mint">
-              {{ displayName(item).slice(0, 1).toUpperCase() }}
-            </span>
+      <div v-if="filtered.length === 0" class="anim-fade flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+        <span class="mb-1 flex h-16 w-16 items-center justify-center rounded-2xl bg-panel text-mint shadow-surface">
+          <SearchX v-if="ui.query" class="h-7 w-7" />
+          <ShieldCheck v-else class="h-7 w-7" />
+        </span>
+        <p class="text-lg font-semibold text-zinc-100">{{ ui.query ? t("common.nothingFound") : t("auth.noCodesYet") }}</p>
+        <p class="max-w-sm text-sm leading-relaxed text-zinc-500">
+          {{ ui.query ? t("common.noMatch", { query: ui.query }) : t("auth.emptyBody") }}
+        </p>
+        <button v-if="!ui.query" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null, kind: 'totp' })">
+          <Plus class="h-4 w-4" /> {{ t("auth.addFirstCode") }}
+        </button>
+      </div>
+
+      <div v-else class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <article v-for="item in filtered" :key="item.id" class="lift group panel relative min-w-0 p-4 hover:bg-panel-2">
+          <button
+            type="button"
+            class="absolute inset-0 z-0 cursor-pointer rounded-2xl"
+            :aria-label="t('auth.copyCodeFor', { name: displayName(item) })"
+            @click="run(item.id, () => copyCode(item))"
+          />
+          <div class="pointer-events-none flex items-center gap-3">
+            <ItemAvatar :title="displayName(item)" kind="totp" />
             <div class="min-w-0 flex-1">
-              <h2 class="truncate text-sm font-semibold text-zinc-100">{{ displayName(item) }}</h2>
-              <p class="truncate text-xs text-zinc-500">{{ subtitle(item) }}</p>
-              <p v-if="item.kind !== 'totp'" class="truncate text-[11px] text-zinc-600">Login · {{ item.title }}</p>
+              <h2 class="flex items-center gap-1.5 text-[15px] font-semibold text-zinc-100">
+                <span class="truncate" dir="auto">{{ displayName(item) }}</span>
+                <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" :aria-label="t('vault.pinned')" />
+              </h2>
+              <p class="truncate text-[13px] text-zinc-500" :dir="subtitleLtr(item) ? 'ltr' : 'auto'">{{ subtitle(item) }}</p>
             </div>
-            <div class="flex shrink-0 gap-0.5 opacity-0 transition group-hover:opacity-100">
-              <button class="icon-btn" title="Edit" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
-              <button class="icon-btn icon-btn-danger" title="Trash" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
+            <div class="pointer-events-auto relative z-10 flex shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+              <button class="icon-btn h-8 w-8" :title="item.pinned ? t('vault.unpin') : t('vault.pinToTop')" :aria-label="item.pinned ? t('vault.unpin') : t('vault.pinToTop')" @click="vault.togglePinned(item.id)">
+                <PinOff v-if="item.pinned" class="h-3.5 w-3.5" />
+                <Pin v-else class="h-3.5 w-3.5" />
+              </button>
+              <button class="icon-btn h-8 w-8" :title="t('vault.edit')" :aria-label="t('vault.edit')" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
+              <button class="icon-btn icon-btn-danger h-8 w-8" :title="t('auth.moveToTrash')" :aria-label="t('auth.moveToTrash')" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
-          <button class="mt-4 w-full cursor-pointer rounded-xl bg-panel-2 px-4 py-3 text-left transition-all duration-150 hover:bg-panel-3 active:scale-[0.99]" title="Copy code" @click="onCopy(item)">
-            <span v-if="codes[item.id]" class="totp-digit font-mono text-[26px] leading-none font-semibold tracking-[0.12em] text-zinc-50">
-              {{ formatCode(codes[item.id].code) }}
-            </span>
-            <span v-else class="font-mono text-lg text-zinc-600">••••••</span>
-            <span class="mt-2 flex items-center justify-between text-[11px] text-zinc-500">
-              <span v-if="codes[item.id]">{{ codes[item.id].remainingSecs }}s left</span>
-              <span v-else>Loading…</span>
-              <span class="flex items-center gap-1"><Copy class="h-3 w-3" /> Copy</span>
-            </span>
-            <span class="mt-2 block h-1 overflow-hidden rounded-full bg-line">
-              <span class="block h-full rounded-full bg-mint transition-[width] duration-1000 ease-linear" :style="{ width: `${progress(item)}%` }" />
-            </span>
-          </button>
+          <div class="pointer-events-none mt-4 flex items-end justify-between gap-2">
+            <p class="totp-digit font-mono text-[32px] leading-none font-semibold text-zinc-50" dir="ltr">
+              {{ shown.has(item.id) && codes[item.id] ? formatCode(codes[item.id].code) : "••• •••" }}
+            </p>
+            <button
+              type="button"
+              class="icon-btn pointer-events-auto relative z-10 ms-auto h-9 w-9"
+              :title="shown.has(item.id) ? t('vault.hideCode') : t('vault.showCode')"
+              :aria-label="shown.has(item.id) ? t('vault.hideCode') : t('vault.showCode')"
+              @click="toggleShown(item.id)"
+            >
+              <EyeOff v-if="shown.has(item.id)" class="h-4 w-4" />
+              <Eye v-else class="h-4 w-4" />
+            </button>
+            <CountdownRing v-if="codes[item.id]" :remaining="codes[item.id].remainingSecs" :period="codes[item.id].period" />
+          </div>
+          <p class="pointer-events-none mt-2 flex items-center gap-1.5 text-xs" :class="copied === item.id ? 'text-mint' : 'text-zinc-600'">
+            <CopyGlyph :copied="copied === item.id" />
+            {{ copied === item.id ? t("common.copied") : t("auth.clickToCopy") }}
+          </p>
         </article>
       </div>
     </div>

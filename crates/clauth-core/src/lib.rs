@@ -13,7 +13,9 @@
 
 pub mod crypto;
 pub mod error;
+pub mod export;
 pub mod generator;
+pub mod health;
 pub mod import;
 pub mod kdf;
 pub mod totp;
@@ -24,4 +26,4 @@ pub use error::{CoreError, Result};
 pub use generator::{generate_passphrase, generate_password, PasswordOptions};
 pub use import::ImportReport;
 pub use totp::{parse_otpauth_uri, TotpAlgorithm, TotpConfig, TotpError};
-pub use vault::{now_unix, ItemKind, VaultData, VaultDataView, VaultItem, VaultItemView};
+pub use vault::{now_unix, Group, ItemKind, VaultData, VaultDataView, VaultItem, VaultItemView};

@@ -151,6 +151,8 @@ pub struct VaultSession {
     wrapped_master: WrappedKey,
     wrapped_recovery: Option<WrappedKey>,
     locked: bool,
+    /// Opened with the device key: fully usable without the master key.
+    device_unlocked: bool,
 }
 
 impl VaultSession {
@@ -181,6 +183,7 @@ impl VaultSession {
             wrapped_master: encrypt_with(&master_key, &dek, &aad_wrap("master"))?,
             wrapped_recovery: Some(encrypt_with(&recovery_key, &dek, &aad_wrap("recovery"))?),
             locked: false,
+            device_unlocked: false,
         };
         let envelope = session.encrypt_payload()?;
         Ok((session, envelope, recovery_code))
@@ -235,6 +238,7 @@ impl VaultSession {
             wrapped_master: envelope.wrapped_dek_master,
             wrapped_recovery: envelope.wrapped_dek_recovery,
             locked: false,
+            device_unlocked: false,
         })
     }
 
@@ -251,7 +255,7 @@ impl VaultSession {
         if self.locked {
             return Err(CoreError::Locked);
         }
-        if self.master_key.is_none() {
+        if self.needs_new_password() {
             return Err(CoreError::InvalidInput(
                 "set a new master password before saving (recovery unlock)".into(),
             ));
@@ -297,6 +301,84 @@ impl VaultSession {
         self.encrypt_payload()
     }
 
+    /// Checks `password` against the current master password.
+    pub fn verify_password(&self, password: &str) -> Result<()> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        let key = derive_master_key(password, &self.kdf)?;
+        let mut dek = decrypt_with(&key, &self.wrapped_master, &aad_wrap("master"))?;
+        dek.zeroize();
+        Ok(())
+    }
+
+    /// Replaces the recovery code; the previous one stops working on the
+    /// returned envelope (older backups still accept it).
+    pub fn rotate_recovery_code(&mut self) -> Result<(EncryptedVault, String)> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        if self.needs_new_password() {
+            return Err(CoreError::InvalidInput(
+                "set a new master password first".into(),
+            ));
+        }
+        let (code, key) = generate_recovery_code();
+        self.wrapped_recovery = Some(encrypt_with(&key, &self.dek, &aad_wrap("recovery"))?);
+        Ok((self.save()?, code))
+    }
+
+    /// Wraps the DEK under a random key that the platform protects with
+    /// biometrics. The result lives outside the vault file, so it never
+    /// travels with backups or sync.
+    pub fn wrap_for_device(&self) -> Result<(WrappedKey, Zeroizing<Vec<u8>>)> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        let device_key = Zeroizing::new(random_bytes(KEY_LEN));
+        let wrapped = encrypt_with(&device_key, &self.dek, &aad_wrap("device"))?;
+        Ok((wrapped, device_key))
+    }
+
+    /// Unlocks with the key released by a biometric check. The session cannot
+    /// verify the master password it was not given, but can still do so later
+    /// from the envelope's KDF parameters.
+    pub fn unlock_with_device_key(
+        envelope: &EncryptedVault,
+        wrapped: &WrappedKey,
+        device_key: &[u8],
+    ) -> Result<Self> {
+        check_envelope(envelope)?;
+        if device_key.len() != KEY_LEN {
+            return Err(CoreError::InvalidCredentialsOrCorrupt);
+        }
+        let dek = decrypt_with(device_key, wrapped, &aad_wrap("device"))?;
+        let mut session = Self::from_envelope(envelope.clone(), Zeroizing::new(dek), None)?;
+        session.device_unlocked = true;
+        Ok(session)
+    }
+
+    /// Wraps the DEK under a short PIN. A PIN is trivial to guess offline,
+    /// so the result must only ever live in memory, behind an attempt limit.
+    pub fn wrap_with_pin(&self, pin: &str) -> Result<PinLock> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        let kdf = KdfParams::generate();
+        let key = derive_master_key(pin, &kdf)?;
+        let wrapped = encrypt_with(&key, &self.dek, &aad_wrap("pin"))?;
+        Ok(PinLock { kdf, wrapped })
+    }
+
+    pub fn unlock_with_pin(envelope: &EncryptedVault, lock: &PinLock, pin: &str) -> Result<Self> {
+        check_envelope(envelope)?;
+        let key = derive_master_key(pin, &lock.kdf)?;
+        let dek = decrypt_with(&key, &lock.wrapped, &aad_wrap("pin"))?;
+        let mut session = Self::from_envelope(envelope.clone(), Zeroizing::new(dek), None)?;
+        session.device_unlocked = true;
+        Ok(session)
+    }
+
     pub fn lock(&mut self) {
         self.locked = true;
         self.dek.zeroize();
@@ -312,8 +394,15 @@ impl VaultSession {
     }
 
     pub fn needs_new_password(&self) -> bool {
-        self.master_key.is_none() && !self.locked
+        self.master_key.is_none() && !self.device_unlocked && !self.locked
     }
+}
+
+/// What [`VaultSession::unlock_with_pin`] needs. Deliberately not
+/// serializable: it must not reach the disk.
+pub struct PinLock {
+    kdf: KdfParams,
+    wrapped: WrappedKey,
 }
 
 impl Drop for VaultSession {
@@ -325,8 +414,13 @@ impl Drop for VaultSession {
     }
 }
 
-fn check_envelope(envelope: &EncryptedVault) -> Result<()> {
-    if envelope.format != FORMAT_NAME || envelope.version != ENVELOPE_VERSION {
+/// Structural check that needs no password: used before a file is allowed
+/// to replace the local vault, and again on every unlock.
+pub fn check_envelope(envelope: &EncryptedVault) -> Result<()> {
+    if envelope.format != FORMAT_NAME
+        || envelope.version != ENVELOPE_VERSION
+        || !envelope.kdf.within_limits()
+    {
         return Err(CoreError::InvalidCredentialsOrCorrupt);
     }
     Ok(())
@@ -428,6 +522,38 @@ mod tests {
     }
 
     #[test]
+    fn verify_password_and_rotate_recovery_code() {
+        let (mut session, _, old_code) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        assert!(session.verify_password("pw-123456").is_ok());
+        assert!(session.verify_password("wrong").is_err());
+
+        let (envelope, new_code) = session.rotate_recovery_code().unwrap();
+        assert!(VaultSession::unlock_with_recovery(&envelope, &old_code).is_err());
+        assert!(VaultSession::unlock_with_recovery(&envelope, &new_code).is_ok());
+        assert!(VaultSession::unlock_with_password(&envelope, "pw-123456").is_ok());
+    }
+
+    #[test]
+    fn device_key_unlocks_and_can_save() {
+        let (session, envelope, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        let (wrapped, key) = session.wrap_for_device().unwrap();
+
+        let mut opened = VaultSession::unlock_with_device_key(&envelope, &wrapped, &key).unwrap();
+        assert!(!opened.needs_new_password());
+        assert!(opened.verify_password("pw-123456").is_ok());
+        let saved = opened.save().unwrap();
+        assert!(VaultSession::unlock_with_password(&saved, "pw-123456").is_ok());
+
+        assert!(VaultSession::unlock_with_device_key(&envelope, &wrapped, &[0; 32]).is_err());
+        // A device wrap is not interchangeable with another vault.
+        let (_, other, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        assert!(VaultSession::unlock_with_device_key(&other, &wrapped, &key).is_err());
+    }
+
+    #[test]
     fn recovery_code_roundtrip() {
         let (code, raw) = generate_recovery_code();
         let parsed = parse_recovery_code(&code).unwrap();
@@ -446,5 +572,21 @@ mod tests {
         let parsed: EncryptedVault = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed.format, FORMAT_NAME);
         assert!(VaultSession::unlock_with_password(&parsed, "pw-123456").is_ok());
+    }
+
+    #[test]
+    fn pin_reopens_the_same_vault_only() {
+        let (session, envelope, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        let lock = session.wrap_with_pin("4821").unwrap();
+        assert!(VaultSession::unlock_with_pin(&envelope, &lock, "4822").is_err());
+        let mut opened = VaultSession::unlock_with_pin(&envelope, &lock, "4821").unwrap();
+        assert!(!opened.needs_new_password());
+        assert!(opened.verify_password("pw-123456").is_ok());
+        assert!(VaultSession::unlock_with_password(&opened.save().unwrap(), "pw-123456").is_ok());
+
+        let (_, other, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        assert!(VaultSession::unlock_with_pin(&other, &lock, "4821").is_err());
     }
 }

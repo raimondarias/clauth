@@ -16,6 +16,12 @@ pub const DEFAULT_M_COST_KIB: u32 = 64 * 1024;
 pub const DEFAULT_T_COST: u32 = 3;
 pub const DEFAULT_P_COST: u32 = 4;
 
+/// Upper bounds for parameters read from a vault file. A crafted backup
+/// must not be able to exhaust memory or hang the app on unlock.
+pub const MAX_M_COST_KIB: u32 = 1024 * 1024;
+pub const MAX_T_COST: u32 = 16;
+pub const MAX_P_COST: u32 = 16;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct KdfParams {
     /// Salt, base64 (without padding is fine; we emit padded standard base64).
@@ -37,6 +43,11 @@ impl KdfParams {
         }
     }
 
+    /// Whether the cost parameters are safe to run.
+    pub fn within_limits(&self) -> bool {
+        self.m_cost_kib <= MAX_M_COST_KIB && self.t_cost <= MAX_T_COST && self.p_cost <= MAX_P_COST
+    }
+
     /// Fast parameters for tests/benchmarks. Never used for real vaults
     /// created through the app (those always call `generate()`).
     pub fn generate_fast_for_tests() -> Self {
@@ -55,6 +66,9 @@ impl KdfParams {
 pub fn derive_master_key(password: &str, params: &KdfParams) -> Result<Zeroizing<Vec<u8>>> {
     if password.is_empty() {
         return Err(CoreError::InvalidInput("password must not be empty".into()));
+    }
+    if !params.within_limits() {
+        return Err(CoreError::InvalidCredentialsOrCorrupt);
     }
     let salt = base64_decode(&params.salt_b64)?;
     if salt.len() < 8 {
@@ -121,6 +135,13 @@ mod tests {
     fn empty_password_rejected() {
         let p = KdfParams::generate_fast_for_tests();
         assert!(derive_master_key("", &p).is_err());
+    }
+
+    #[test]
+    fn excessive_cost_parameters_rejected() {
+        let mut p = KdfParams::generate_fast_for_tests();
+        p.m_cost_kib = u32::MAX;
+        assert!(derive_master_key("password", &p).is_err());
     }
 
     #[test]
