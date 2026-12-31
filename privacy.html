@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy policy — Clauth</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<h1>Privacy policy</h1>
+<p class="lead">Last updated: December 31, 2026</p>
+<p>Clauth is an application that runs on your device. The project operates no servers, has no accounts and collects no analytics or telemetry. We never receive your passwords, your vault or your Google data.</p>
+<h2>Data on your device</h2>
+<p>Your vault is stored encrypted on your device. Your master password is not stored.</p>
+<h2>Google Drive backups (optional)</h2>
+<p>If you choose to sign in with Google, Clauth requests:</p>
+<ul>
+<li><strong>Your email address</strong> (<code>openid</code>, <code>userinfo.email</code>), shown in the app so you know which account is connected.</li>
+<li><strong>A folder private to Clauth in your Google Drive</strong> (<code>drive.appdata</code>), to save, list, restore and delete Clauth's own backup files. Clauth cannot access your other files.</li>
+</ul>
+<p>Data travels directly between your device and Google. Backups contain only your encrypted vault. The access token and your email address are kept inside the encrypted vault on your device and in its encrypted backups. None of this data is sold, shared, used for advertising or used to train models, and no person at the project can read it.</p>
+<p>Clauth's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Deleting your data</h2>
+<p>Press <em>Disconnect</em> in Clauth to revoke its access. Existing backups stay in your Drive until you delete them: in Google Drive open Settings → Manage apps → Clauth → Delete hidden app data. You can also revoke access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+<h2>Other network requests</h2>
+<p>The desktop app checks GitHub for new versions, which shows your IP address to GitHub. You can turn this off in Settings. The browser extension talks only to the Clauth app on the same computer.</p>
+<h2>Contact</h2>
+<p>Open an issue at <a href="https://github.com/raimondarias/clauth/issues">github.com/raimondarias/clauth/issues</a>. Report security problems privately through <a href="https://github.com/raimondarias/clauth/security/advisories/new">GitHub security advisories</a>.</p>
+<footer><a href="./">Clauth</a></footer>
+</body></html>
