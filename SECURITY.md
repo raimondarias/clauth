@@ -62,6 +62,15 @@ bug and report it (see [Reporting](#reporting)).
   recovery code overwrites `.bak`; it does not rewrite `backups/` or
   backups you exported.
 
+## PIN unlock
+
+Optional, 4 to 8 digits. A PIN that short cannot protect data at rest, so the
+key it wraps is held only in memory: the master password is required each
+time the app starts, five wrong tries discard the PIN key, and nothing about
+it is written outside the encrypted vault (where the PIN is stored so it can
+be re-armed). While Clauth is running and locked, someone able to read its
+memory can brute-force the PIN; leave it off if that matters to you.
+
 ## Updates
 
 Desktop builds ask GitHub for the newest release at startup (can be turned

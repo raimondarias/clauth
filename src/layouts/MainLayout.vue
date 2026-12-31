@@ -41,7 +41,8 @@ const pages = [
 
 // The bottom bar keeps four items; on phones Health is in the drawer and Settings.
 const health = { name: "health", label: "Health", short: "Health", icon: HeartPulse };
-const sidebarPages = [...pages.slice(0, -1), health, ...pages.slice(-1)];
+// Settings sits at the bottom of the sidebar, next to the lock button.
+const sidebarPages = [...pages.slice(0, -1), health];
 
 function showFilter(value: string) {
   ui.filter = value;
@@ -128,9 +129,14 @@ watch(
         />
       </div>
 
-      <button class="nav-row w-full" @click="onLock">
-        <Lock class="h-4.5 w-4.5" /> Lock
-      </button>
+      <div class="flex items-center gap-1.5 pt-2">
+        <RouterLink :to="{ name: 'settings' }" class="nav-row min-w-0 flex-1" :class="{ 'nav-row-active': route.name === 'settings' }">
+          <Settings class="h-4.5 w-4.5" /> Settings
+        </RouterLink>
+        <button type="button" class="icon-btn h-10 w-10" aria-label="Lock" title="Lock" @click="onLock">
+          <Lock class="h-4.5 w-4.5" />
+        </button>
+      </div>
     </aside>
 
     <!-- Main column -->

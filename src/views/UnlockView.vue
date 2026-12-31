@@ -18,6 +18,9 @@ const password = ref("");
 const confirm = ref("");
 const recoveryInput = ref("");
 const error = ref("");
+const pinInput = ref("");
+/** Set when the user would rather type the password. */
+const skipPin = ref(false);
 
 const isCreate = computed(() => !vault.exists);
 const canSubmit = computed(() => {
@@ -36,6 +39,21 @@ const canSubmit = computed(() => {
 const offerBiometric = computed(
   () => !isCreate.value && mode.value === "unlock" && vault.biometric.enabled && vault.biometric.available,
 );
+
+const offerPin = computed(() => !isCreate.value && mode.value === "unlock" && vault.pin.ready && !skipPin.value);
+onMounted(() => void vault.refreshPin());
+
+async function onPin() {
+  if (pinInput.value.length < 4 || vault.busy) return;
+  error.value = "";
+  try {
+    await vault.unlockWithPin(pinInput.value);
+    await router.replace({ name: "vault" });
+  } catch (e) {
+    error.value = vault.errMessage(e);
+    pinInput.value = "";
+  }
+}
 
 // Never prompts by itself: the user asks for it.
 onMounted(() => void vault.refreshBiometric());
@@ -91,7 +109,9 @@ async function onSubmit() {
         </h1>
         <p v-if="!vault.loading" class="mt-2 text-sm leading-relaxed text-zinc-400">
           {{
-            isCreate
+            offerPin
+              ? "Enter your PIN to open your vault."
+              : isCreate
               ? "Choose one strong password. It locks everything, and nobody can reset it for you."
               : mode === "recovery"
                 ? "You will choose a new password next."
@@ -103,6 +123,29 @@ async function onSubmit() {
       <div v-if="vault.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400">
         <Loader2 class="h-4 w-4 animate-spin" /> Loading…
       </div>
+
+      <form v-else-if="offerPin" class="space-y-4" @submit.prevent="onPin">
+        <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+        <button v-if="offerBiometric" type="button" class="btn btn-secondary btn-lg w-full" :disabled="vault.busy" @click="onBiometric">
+          <Fingerprint class="h-5 w-5" /> Unlock with {{ vault.biometric.name }}
+        </button>
+        <input
+          v-model="pinInput"
+          type="password"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="8"
+          aria-label="PIN"
+          placeholder="PIN"
+          class="field text-center font-mono text-2xl tracking-[0.5em] placeholder:tracking-normal"
+          autofocus
+          @input="pinInput = pinInput.replace(/\D/g, '')"
+        />
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="pinInput.length < 4 || vault.busy">
+          <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" /> {{ vault.busy ? "Unlocking…" : "Unlock" }}
+        </button>
+        <button type="button" class="btn btn-ghost w-full text-zinc-400" @click="skipPin = true; error = ''">Use master password</button>
+      </form>
 
       <form v-else class="space-y-4" @submit.prevent="onSubmit">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>

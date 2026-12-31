@@ -333,6 +333,25 @@ export async function tauriUpdateInstall(): Promise<void> {
   await invoke("update_install");
 }
 
+export interface PinStatus {
+  /** A PIN is set; only known while unlocked. */
+  enabled: boolean;
+  /** The PIN can open the vault right now. */
+  ready: boolean;
+}
+
+export async function tauriPinStatus(): Promise<PinStatus> {
+  return invoke<PinStatus>("pin_status");
+}
+
+export async function tauriPinSet(password: string, pin: string | null): Promise<void> {
+  await invoke("pin_set", { password, pin });
+}
+
+export async function tauriUnlockPin(pin: string): Promise<void> {
+  await invoke("vault_unlock_pin", { pin });
+}
+
 export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {
   await invoke("set_close_to_tray", { enabled });
 }

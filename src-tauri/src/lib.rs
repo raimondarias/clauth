@@ -17,6 +17,7 @@ mod clipboard;
 mod extension;
 #[cfg(desktop)]
 mod google;
+mod pin;
 #[cfg(desktop)]
 mod quick;
 mod storage;
@@ -48,6 +49,7 @@ const MIN_MASTER_PASSWORD_LENGTH: usize = 12;
 struct AppState {
     session: Mutex<Option<VaultSession>>,
     vault_path: Mutex<Option<PathBuf>>,
+    pin: pin::PinState,
     #[cfg(desktop)]
     cloud: std::sync::Arc<google::Cloud>,
 }
@@ -57,6 +59,7 @@ impl AppState {
         Self {
             session: Mutex::new(None),
             vault_path: Mutex::new(None),
+            pin: Default::default(),
             #[cfg(desktop)]
             cloud: Default::default(),
         }
@@ -123,6 +126,7 @@ impl AppState {
     ) -> Result<(), String> {
         let path = self.path()?;
         biometric::disable(&path)?;
+        self.pin.disarm();
         storage::save_vault_after_rekey(&path, envelope).inspect_err(|_| *guard = None)?;
         autobackup::run(&path, envelope, now_unix());
         #[cfg(desktop)]
@@ -387,7 +391,10 @@ fn recovery_code_save(destination: String, recovery_code: String) -> CmdResult<(
 }
 
 fn lock_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> CmdResult<()> {
-    if let Some(mut session) = app.state::<AppState>().lock_session()?.take() {
+    let state = app.state::<AppState>();
+    let session = state.lock_session()?.take();
+    if let Some(mut session) = session {
+        state.pin.arm(&session);
         session.lock();
     }
     app.state::<SecretClipboard>().clear(app);
@@ -622,6 +629,7 @@ fn vault_import_backup(app: tauri::AppHandle, source: String) -> CmdResult<u64> 
     let state = app.state::<AppState>();
     let _guard = state.lock_session()?;
     biometric::disable(&state.path()?)?;
+    state.pin.disarm();
     let envelope = storage::import_backup(&state.path()?, source.as_ref(), now_unix())?;
     Ok(envelope.revision)
 }
@@ -713,6 +721,9 @@ pub fn run() {
             vault_unlock,
             vault_unlock_recovery,
             vault_unlock_biometric,
+            pin::pin_status,
+            pin::pin_set,
+            pin::vault_unlock_pin,
             biometric_status,
             password_health,
             set_close_to_tray,

@@ -27,6 +27,7 @@ import AutoBackupRow from "@/components/AutoBackupRow.vue";
 import GoogleDriveRow from "@/components/GoogleDriveRow.vue";
 import ExportModal from "@/components/ExportModal.vue";
 import UpdatesRow from "@/components/UpdatesRow.vue";
+import PinRow from "@/components/PinRow.vue";
 import ExtensionSettings from "@/components/ExtensionSettings.vue";
 import { isMobile } from "@/lib/api";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -227,6 +228,7 @@ async function onLock() {
                 @update:model-value="onBiometricSwitch"
               />
             </div>
+            <PinRow v-if="vault.pinSupported" />
             <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="openDialog('password')">
               <span class="row-icon"><KeyRound class="h-4.5 w-4.5" /></span>
               <span class="min-w-0 flex-1">

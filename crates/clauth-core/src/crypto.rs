@@ -358,6 +358,27 @@ impl VaultSession {
         Ok(session)
     }
 
+    /// Wraps the DEK under a short PIN. A PIN is trivial to guess offline,
+    /// so the result must only ever live in memory, behind an attempt limit.
+    pub fn wrap_with_pin(&self, pin: &str) -> Result<PinLock> {
+        if self.locked {
+            return Err(CoreError::Locked);
+        }
+        let kdf = KdfParams::generate();
+        let key = derive_master_key(pin, &kdf)?;
+        let wrapped = encrypt_with(&key, &self.dek, &aad_wrap("pin"))?;
+        Ok(PinLock { kdf, wrapped })
+    }
+
+    pub fn unlock_with_pin(envelope: &EncryptedVault, lock: &PinLock, pin: &str) -> Result<Self> {
+        check_envelope(envelope)?;
+        let key = derive_master_key(pin, &lock.kdf)?;
+        let dek = decrypt_with(&key, &lock.wrapped, &aad_wrap("pin"))?;
+        let mut session = Self::from_envelope(envelope.clone(), Zeroizing::new(dek), None)?;
+        session.device_unlocked = true;
+        Ok(session)
+    }
+
     pub fn lock(&mut self) {
         self.locked = true;
         self.dek.zeroize();
@@ -375,6 +396,13 @@ impl VaultSession {
     pub fn needs_new_password(&self) -> bool {
         self.master_key.is_none() && !self.device_unlocked && !self.locked
     }
+}
+
+/// What [`VaultSession::unlock_with_pin`] needs. Deliberately not
+/// serializable: it must not reach the disk.
+pub struct PinLock {
+    kdf: KdfParams,
+    wrapped: WrappedKey,
 }
 
 impl Drop for VaultSession {
@@ -544,5 +572,21 @@ mod tests {
         let parsed: EncryptedVault = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed.format, FORMAT_NAME);
         assert!(VaultSession::unlock_with_password(&parsed, "pw-123456").is_ok());
+    }
+
+    #[test]
+    fn pin_reopens_the_same_vault_only() {
+        let (session, envelope, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        let lock = session.wrap_with_pin("4821").unwrap();
+        assert!(VaultSession::unlock_with_pin(&envelope, &lock, "4822").is_err());
+        let mut opened = VaultSession::unlock_with_pin(&envelope, &lock, "4821").unwrap();
+        assert!(!opened.needs_new_password());
+        assert!(opened.verify_password("pw-123456").is_ok());
+        assert!(VaultSession::unlock_with_password(&opened.save().unwrap(), "pw-123456").is_ok());
+
+        let (_, other, _) =
+            VaultSession::create_with_kdf("pw-123456", sample_data(), fast()).unwrap();
+        assert!(VaultSession::unlock_with_pin(&other, &lock, "4821").is_err());
     }
 }

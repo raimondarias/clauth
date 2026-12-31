@@ -6,10 +6,14 @@ import {
   isMobile,
   tauriExportPlain,
   tauriGoogle,
+  tauriPinStatus,
+  tauriPinSet,
+  tauriUnlockPin,
   tauriGoogleCancel,
   tauriGoogleRestore,
   tauriGoogleRestoreList,
   type GoogleAction,
+  type PinStatus,
   type ExportFormat,
   tauriAutoBackupStatus,
   tauriBiometricDisable,
@@ -627,6 +631,41 @@ export const useVaultStore = defineStore("vault", () => {
     return false;
   }
 
+  const pin = ref<PinStatus>({ enabled: false, ready: false });
+  /** The demo has nothing to protect, so it offers no PIN. */
+  const pinSupported = mode === "tauri";
+
+  async function refreshPin() {
+    if (!pinSupported) return;
+    try {
+      pin.value = await tauriPinStatus();
+    } catch {
+      pin.value = { enabled: false, ready: false };
+    }
+  }
+
+  async function setPin(password: string, value: string | null) {
+    try {
+      await tauriPinSet(password, value);
+    } finally {
+      await refreshPin();
+    }
+  }
+
+  async function unlockWithPin(value: string) {
+    busy.value = true;
+    try {
+      await tauriUnlockPin(value);
+      unlocked.value = true;
+      needsNewPassword.value = false;
+      await loadItems();
+      await refreshStatus();
+    } finally {
+      busy.value = false;
+      await refreshPin();
+    }
+  }
+
   /** Readable export for other apps. Resolves to false if the user cancels. */
   async function exportPlain(format: ExportFormat, password: string, passphrase: string | null): Promise<boolean> {
     if (mode !== "tauri") throw new Error("Export is available in the desktop/mobile app");
@@ -743,6 +782,11 @@ export const useVaultStore = defineStore("vault", () => {
     setAutoBackup,
     google,
     exportPlain,
+    pin,
+    pinSupported,
+    refreshPin,
+    setPin,
+    unlockWithPin,
     cancelGoogleSignIn,
     listDriveBackups,
     restoreDriveBackup,

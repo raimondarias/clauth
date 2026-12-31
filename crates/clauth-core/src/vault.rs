@@ -182,6 +182,19 @@ pub struct VaultData {
     /// part of [`VaultDataView`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud: Option<CloudLink>,
+    /// The quick-unlock PIN, kept so it can be re-armed after the master
+    /// password was entered. Owned by the backend, like `cloud`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_pin: Option<QuickPin>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct QuickPin(pub String);
+
+impl std::fmt::Debug for QuickPin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("QuickPin(redacted)")
+    }
 }
 
 /// Link to the cloud account that receives encrypted backups. It lives in the
@@ -208,6 +221,7 @@ impl Default for VaultData {
             items: Vec::new(),
             groups: None,
             cloud: None,
+            quick_pin: None,
         }
     }
 }
@@ -307,6 +321,7 @@ impl VaultData {
             items: Vec::with_capacity(incoming.items.len()),
             groups: incoming.groups.or_else(|| self.groups.clone()),
             cloud: self.cloud.clone(),
+            quick_pin: self.quick_pin.clone(),
         };
         for mut item in incoming.items {
             if let Some(old) = self.get(item.id) {
