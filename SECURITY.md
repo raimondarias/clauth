@@ -62,6 +62,24 @@ bug and report it (see [Reporting](#reporting)).
   recovery code overwrites `.bak`; it does not rewrite `backups/` or
   backups you exported.
 
+## Google Drive backups (optional, desktop)
+
+- Off until the user signs in. It does not replace the master password.
+- OAuth for installed apps: system browser, loopback redirect on
+  `127.0.0.1`, PKCE (S256) and a per-attempt `state`.
+- The only Drive permission is `drive.appdata`, a folder private to Clauth.
+- Only the encrypted envelope is uploaded, so anyone with access to the
+  Google account gets the same thing as someone holding the vault file and
+  can attack the master password offline. They can also delete backups.
+- The refresh token is stored inside the encrypted vault and never reaches
+  the WebView. An upload started just before locking finishes with its
+  in-memory copy.
+- The OAuth client secret of an installed app is embedded in the binary and
+  is not treated as a secret.
+- Changing the master password does not rewrite older backups: each opens
+  with the credentials it was made with.
+- This is backup, not sync: installations never merge.
+
 ## Cryptographic construction (vault format v1)
 
 ### Key hierarchy

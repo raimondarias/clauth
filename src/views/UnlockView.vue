@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { Fingerprint, Loader2 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
+import DriveRestore from "@/components/DriveRestore.vue";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
 import { useVaultStore } from "@/stores/vault";
@@ -152,6 +153,8 @@ async function onSubmit() {
           {{ mode === "unlock" ? "Forgot your password?" : "Use my password" }}
         </button>
       </form>
+
+      <DriveRestore v-if="!vault.loading && isCreate" class="mt-3" @restored="password = ''; confirm = ''; error = ''" />
 
       <p v-if="vault.mode === 'demo'" class="mt-6 text-center text-xs text-amber2">Demo mode. Sample data only.</p>
     </div>

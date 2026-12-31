@@ -174,6 +174,27 @@ pub struct VaultData {
     /// `None` in an incoming save means "leave the groups as they are".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<Group>>,
+    /// Owned by the backend: never taken from an incoming save and never
+    /// part of [`VaultDataView`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<CloudLink>,
+}
+
+/// Link to the cloud account that receives encrypted backups. It lives in the
+/// vault so the token is encrypted at rest like any other secret.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct CloudLink {
+    pub email: String,
+    pub refresh_token: String,
+    /// Names this installation's backup files, so two installations never
+    /// overwrite each other's copies.
+    pub backup_id: String,
+}
+
+impl std::fmt::Debug for CloudLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CloudLink(redacted)")
+    }
 }
 
 impl Default for VaultData {
@@ -182,6 +203,7 @@ impl Default for VaultData {
             version: VAULT_DATA_VERSION,
             items: Vec::new(),
             groups: None,
+            cloud: None,
         }
     }
 }
@@ -280,6 +302,7 @@ impl VaultData {
             version: incoming.version,
             items: Vec::with_capacity(incoming.items.len()),
             groups: incoming.groups.or_else(|| self.groups.clone()),
+            cloud: self.cloud.clone(),
         };
         for mut item in incoming.items {
             if let Some(old) = self.get(item.id) {
@@ -569,5 +592,25 @@ mod tests {
         let mut d = a.clone();
         d.url = Some("https://github.com".into());
         assert_ne!(dedupe_key(&a), dedupe_key(&d), "different url");
+    }
+
+    #[test]
+    fn incoming_saves_cannot_set_or_drop_the_cloud_link() {
+        let link = |token: &str| CloudLink {
+            email: "a@example.com".into(),
+            refresh_token: token.into(),
+            backup_id: "1".into(),
+        };
+        let stored = VaultData {
+            cloud: Some(link("kept")),
+            ..VaultData::default()
+        };
+        for incoming in [None, Some(link("injected"))] {
+            let merged = stored.merge_preserving_secrets(VaultData {
+                cloud: incoming,
+                ..VaultData::default()
+            });
+            assert_eq!(merged.cloud.unwrap().refresh_token, "kept");
+        }
     }
 }

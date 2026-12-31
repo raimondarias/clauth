@@ -16,6 +16,8 @@ mod clipboard;
 #[cfg(desktop)]
 mod extension;
 #[cfg(desktop)]
+mod google;
+#[cfg(desktop)]
 mod quick;
 mod storage;
 
@@ -44,6 +46,8 @@ const MIN_MASTER_PASSWORD_LENGTH: usize = 12;
 struct AppState {
     session: Mutex<Option<VaultSession>>,
     vault_path: Mutex<Option<PathBuf>>,
+    #[cfg(desktop)]
+    cloud: std::sync::Arc<google::Cloud>,
 }
 
 impl AppState {
@@ -51,6 +55,8 @@ impl AppState {
         Self {
             session: Mutex::new(None),
             vault_path: Mutex::new(None),
+            #[cfg(desktop)]
+            cloud: Default::default(),
         }
     }
 
@@ -93,6 +99,8 @@ impl AppState {
             match saved {
                 Ok(envelope) => {
                     autobackup::run(&path, &envelope, now_unix());
+                    #[cfg(desktop)]
+                    google::Cloud::schedule(&self.cloud, &path, s.data.cloud.clone());
                     Ok(envelope.revision)
                 }
                 Err(e) => {
@@ -115,6 +123,10 @@ impl AppState {
         biometric::disable(&path)?;
         storage::save_vault_after_rekey(&path, envelope).inspect_err(|_| *guard = None)?;
         autobackup::run(&path, envelope, now_unix());
+        #[cfg(desktop)]
+        if let Some(session) = guard.as_ref() {
+            google::Cloud::schedule(&self.cloud, &path, session.data.cloud.clone());
+        }
         Ok(())
     }
 }
@@ -204,6 +216,9 @@ fn vault_unlock(state: tauri::State<'_, AppState>, password: String) -> CmdResul
     let mut guard = state.lock_session()?;
     let envelope = storage::read_envelope(&path)?;
     *guard = Some(VaultSession::unlock_with_password(&envelope, &password).map_err(map_err)?);
+    drop(guard);
+    #[cfg(desktop)]
+    google::link_after_restore(&state);
     Ok(())
 }
 
@@ -217,6 +232,9 @@ fn vault_unlock_recovery(
     let mut guard = state.lock_session()?;
     let envelope = storage::read_envelope(&path)?;
     *guard = Some(VaultSession::unlock_with_recovery(&envelope, &recovery_code).map_err(map_err)?);
+    drop(guard);
+    #[cfg(desktop)]
+    google::link_after_restore(&state);
     Ok(())
 }
 
@@ -664,6 +682,20 @@ pub fn run() {
             extension::extension_pair_decide,
             auto_backup_status,
             auto_backup_set,
+            #[cfg(desktop)]
+            google::google_status,
+            #[cfg(desktop)]
+            google::google_connect,
+            #[cfg(desktop)]
+            google::google_cancel,
+            #[cfg(desktop)]
+            google::google_disconnect,
+            #[cfg(desktop)]
+            google::google_backup_now,
+            #[cfg(desktop)]
+            google::google_restore_list,
+            #[cfg(desktop)]
+            google::google_restore,
             biometric_enable,
             biometric_disable,
             vault_set_password,

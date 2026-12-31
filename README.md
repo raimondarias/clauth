@@ -23,7 +23,7 @@ TOTP one-time codes together, protected by one master password.
   password never leaves your device.
 - **Yours to back up anywhere.** The vault file contains only ciphertext
   and KDF parameters, so it is safe to keep in Google Drive, iCloud,
-  Dropbox or a USB stick. (Native Drive sync is on the roadmap; the
+  Dropbox or a USB stick. (Desktop can also back up to Google Drive directly, see docs/SYNC.md; two-way sync is on the roadmap; the
   encrypted-backup export/import flow already works.)
 - **Free and open.** GPL-3.0. No premium tiers, no feature locks.
 
@@ -50,7 +50,8 @@ TOTP one-time codes together, protected by one master password.
 ### Roadmap
 
 - [ ] Biometric unlock (platform keystore: Windows Hello / Touch ID / Android Keystore / iOS Keychain)
-- [ ] Direct Google Drive / iCloud sync with conflict detection via vault revision
+- [x] Encrypted Google Drive backups (desktop)
+- [ ] Two-way Google Drive / iCloud sync with conflict detection via vault revision
 - [ ] QR-code scanning for `otpauth://` enrollment (camera-based; pasting the QR text/URI already works)
 - [ ] Browser extensions, autofill, attachments, credit-card autofill
 - [ ] Shared family vaults

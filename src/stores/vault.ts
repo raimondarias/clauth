@@ -3,6 +3,12 @@ import { computed, ref } from "vue";
 import {
   isTauri,
   tauriAutoBackupSet,
+  isMobile,
+  tauriGoogle,
+  tauriGoogleCancel,
+  tauriGoogleRestore,
+  tauriGoogleRestoreList,
+  type GoogleAction,
   tauriAutoBackupStatus,
   tauriBiometricDisable,
   tauriBiometricEnable,
@@ -41,6 +47,8 @@ import { toast } from "@/lib/toast";
 import { useUiStore } from "@/stores/ui";
 import type {
   AutoBackupStatus,
+  DriveRestoreList,
+  GoogleStatus,
   BiometricStatus,
   ExtensionStatus,
   Group,
@@ -609,6 +617,26 @@ export const useVaultStore = defineStore("vault", () => {
     return false;
   }
 
+  /** Google Drive backups exist only in the desktop app. */
+  async function google(action: GoogleAction): Promise<GoogleStatus> {
+    if (mode === "tauri" && !isMobile) return tauriGoogle(action);
+    return { configured: false, email: null, last_success: null, last_error: null, syncing: false };
+  }
+
+  async function cancelGoogleSignIn(): Promise<void> {
+    if (mode === "tauri") await tauriGoogleCancel();
+  }
+
+  /** Signs in on a device without a vault and lists its Drive backups. */
+  async function listDriveBackups(): Promise<DriveRestoreList> {
+    return tauriGoogleRestoreList();
+  }
+
+  async function restoreDriveBackup(id: string): Promise<void> {
+    await tauriGoogleRestore(id);
+    await refreshStatus();
+  }
+
   /** Weak and reused passwords, as item ids. */
   async function passwordHealth(): Promise<HealthReport> {
     if (mode === "tauri") return tauriPasswordHealth();
@@ -688,6 +716,10 @@ export const useVaultStore = defineStore("vault", () => {
     passwordHealth,
     autoBackupStatus,
     setAutoBackup,
+    google,
+    cancelGoogleSignIn,
+    listDriveBackups,
+    restoreDriveBackup,
     pickBackupFolder,
     pairRequest,
     extensionStatus,

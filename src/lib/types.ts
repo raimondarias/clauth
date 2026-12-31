@@ -109,3 +109,25 @@ export interface ExtensionStatus {
   browsers: string[];
   pending: PairRequest | null;
 }
+
+export interface GoogleStatus {
+  /** False when the build has no Google credentials. */
+  configured: boolean;
+  email: string | null;
+  /** Unix seconds. */
+  last_success: number | null;
+  last_error: string | null;
+  syncing: boolean;
+}
+
+export interface DriveBackup {
+  id: string;
+  name: string;
+  /** RFC 3339. */
+  modified_time: string;
+}
+
+export interface DriveRestoreList {
+  email: string;
+  backups: DriveBackup[];
+}

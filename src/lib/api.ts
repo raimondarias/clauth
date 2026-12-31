@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AutoBackupStatus,
   BiometricStatus,
+  DriveRestoreList,
+  GoogleStatus,
   ExtensionStatus,
   Group,
   HealthReport,
@@ -283,6 +285,24 @@ export async function tauriAutoBackupStatus(): Promise<AutoBackupStatus> {
 
 export async function tauriAutoBackupSet(folder: string | null): Promise<AutoBackupStatus> {
   return invoke<AutoBackupStatus>("auto_backup_set", { folder });
+}
+
+export type GoogleAction = "google_status" | "google_connect" | "google_disconnect" | "google_backup_now";
+
+export async function tauriGoogle(action: GoogleAction): Promise<GoogleStatus> {
+  return invoke<GoogleStatus>(action);
+}
+
+export async function tauriGoogleCancel(): Promise<void> {
+  await invoke("google_cancel");
+}
+
+export async function tauriGoogleRestoreList(): Promise<DriveRestoreList> {
+  return invoke<DriveRestoreList>("google_restore_list");
+}
+
+export async function tauriGoogleRestore(id: string): Promise<void> {
+  await invoke("google_restore", { id });
 }
 
 export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {

@@ -56,7 +56,7 @@ pub fn set_folder(vault: &Path, folder: Option<PathBuf>) -> Result<(), String> {
 }
 
 /// Civil date (UTC) for a Unix timestamp, as `YYYY-MM-DD`.
-fn date(unix: u64) -> String {
+pub(crate) fn date(unix: u64) -> String {
     // Howard Hinnant's days-to-civil algorithm.
     let days = unix / 86_400 + 719_468;
     let era = days / 146_097;

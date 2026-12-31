@@ -24,6 +24,7 @@ import Disclosure from "@/components/Disclosure.vue";
 import Modal from "@/components/Modal.vue";
 import Switch from "@/components/Switch.vue";
 import AutoBackupRow from "@/components/AutoBackupRow.vue";
+import GoogleDriveRow from "@/components/GoogleDriveRow.vue";
 import ExtensionSettings from "@/components/ExtensionSettings.vue";
 import { isMobile } from "@/lib/api";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -287,6 +288,7 @@ async function onLock() {
             <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
           </button>
           <AutoBackupRow v-if="!isMobile && !vault.needsNewPassword" />
+          <GoogleDriveRow v-if="!isMobile && !vault.needsNewPassword" />
           <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="confirmImport = true">
             <span class="row-icon"><Upload class="h-4.5 w-4.5" /></span>
             <span class="min-w-0 flex-1">
