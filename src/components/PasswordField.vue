@@ -30,14 +30,14 @@ function checkCapsLock(e: KeyboardEvent | MouseEvent) {
   <div>
     <label v-if="label" class="field-label">{{ label }}</label>
     <div
-      class="flex items-center gap-0.5 rounded-lg border border-line bg-panel-2 pr-1.5 pl-3 transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-2 focus-within:border-accent/65 focus-within:shadow-[0_0_0_3px_rgba(110,107,242,0.22)]"
+      class="flex items-center gap-0.5 rounded-lg border border-line bg-panel-2 pr-1.5 pl-3 transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-2 focus-within:border-accent"
     >
       <input
         v-model="model"
         :type="visible ? 'text' : 'password'"
         :placeholder="placeholder"
         :autocomplete="autocomplete"
-        class="min-w-0 flex-1 bg-transparent py-2.5 font-mono text-sm text-zinc-100 outline-none placeholder:font-sans placeholder:text-zinc-600"
+        class="min-w-0 flex-1 bg-transparent py-2.5 font-mono text-sm text-zinc-100 outline-none focus-visible:shadow-none placeholder:font-sans placeholder:text-zinc-600"
         @keydown="checkCapsLock"
         @keyup="checkCapsLock"
         @mousedown="checkCapsLock"

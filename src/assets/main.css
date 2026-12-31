@@ -70,14 +70,14 @@
     appearance: textfield;
   }
 
-  /* One soft focus ring, everywhere. Never outline + border at once. */
+  /* Exactly one focus indicator: a ring on controls, the border on fields. */
   :where(button, a, input, select, textarea, [tabindex]):focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--color-ink), 0 0 0 4px rgba(110, 107, 242, 0.75);
   }
-  :where(input, select, textarea):focus-visible {
-    box-shadow: 0 0 0 3px rgba(110, 107, 242, 0.28);
-    border-color: rgba(110, 107, 242, 0.65);
+  :where(input:not([type="checkbox"]), select, textarea):focus-visible {
+    box-shadow: none;
+    border-color: var(--color-accent);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -152,8 +152,7 @@
     outline: none;
   }
   .field:focus {
-    border-color: rgba(110, 107, 242, 0.65);
-    box-shadow: 0 0 0 3px rgba(110, 107, 242, 0.22);
+    border-color: var(--color-accent);
   }
   .field-mono {
     @apply font-mono;
