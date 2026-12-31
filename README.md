@@ -8,10 +8,10 @@ manager *plus* a separate authenticator app) with a single,
 locally-encrypted vault that keeps logins, cards, secure notes and
 TOTP one-time codes together, protected by one master password.
 
-> **Status:** early development (v0.1.0). The desktop app builds and runs
-> today; mobile targets build from this same codebase (see
-> [docs/MOBILE.md](docs/MOBILE.md)). The repository is currently private
-> and will go public once the first signed release exists.
+> **Status:** early development (v0.2.0) and not yet independently audited.
+> Desktop builds target Windows, Linux and macOS (universal: Intel and
+> Apple Silicon); mobile targets build from the same codebase (see
+> [docs/MOBILE.md](docs/MOBILE.md)).
 
 ## Why Clauth
 
@@ -35,7 +35,8 @@ TOTP one-time codes together, protected by one master password.
   manually; SHA1/SHA256/SHA512, 6–8 digits
 - Password & passphrase generator (CSPRNG), strength meter with entropy estimate
 - Folders, tags, favorites, full-text search (Ctrl/Cmd+K), trash with restore
-- Copy-to-clipboard with automatic clearing
+- Copy-to-clipboard kept out of clipboard history, cleared after a delay, on lock and on exit
+- Keyboard shortcuts for new item, search, lock and list navigation
 - Auto-lock on inactivity; lock on demand
 - Recovery code (256-bit, shown once) to regain access and set a new password
 - Encrypted backup export/import (`.clauth.json`)
@@ -68,8 +69,11 @@ TOTP one-time codes together, protected by one master password.
 ```bash
 npm install
 npm run tauri:dev      # dev mode with hot reload
-npm run tauri:build    # production bundles (.msi/.dmg/.deb/.AppImage)
+npm run tauri:build    # production bundles for the current platform
 ```
+
+Published installers and signing are described in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ### Browser demo (no native deps)
 
@@ -80,8 +84,8 @@ npm run dev            # sample data in memory; NOT encrypted storage
 ### Tests
 
 ```bash
-cargo test -p clauth-core   # crypto, vault, TOTP (incl. RFC 4226/6238 vectors)
-npm run typecheck
+npm run build               # typecheck + frontend (needed by the Rust app crate)
+cargo test --workspace      # crypto, vault, TOTP, importers, vault storage
 ```
 
 ## How it works
@@ -117,7 +121,7 @@ src/                  Vue 3 + TypeScript + Tailwind frontend
   stores/             Pinia stores (vault, settings, ui)
   lib/                Tauri bridge, demo mode, clipboard, TOTP (browser only)
 docs/                 Architecture, mobile, sync design notes
-.github/workflows/    CI (core tests, frontend, desktop builds, mobile scaffold checks)
+.github/workflows/    CI (tests on Linux, Windows, macOS, Android check) and releases
 ```
 
 ## Contributing

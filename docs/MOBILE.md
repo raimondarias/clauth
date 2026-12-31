@@ -42,8 +42,8 @@ npx tauri android build    # APK/AAB under src-tauri/gen/android/app/build/outpu
 - Responsive layout: bottom tab bar (Vault / 2FA / Generate / Settings),
   slide-over drawer for folders/tags/trash, full-width editor sheets.
 - `viewport-fit=cover` + safe-area padding so content respects notches.
-- Clipboard auto-clear works through the Tauri clipboard plugin (with
-  the same "only clear what we copied" guard).
+- Clipboard auto-clear runs in Rust through the Tauri clipboard plugin,
+  with the same "only clear what we copied" guard.
 
 ### Planned mobile follow-ups
 
@@ -76,7 +76,7 @@ Notes:
 - App icons for iOS (`AppIcon-…png`) and Android mipmaps were already
   generated into `src-tauri/icons/` by `tauri icon` and are copied into
   the native projects during `init`.
-- Bundle identifier is `com.clauth.app` (change before any store listing).
+- Bundle identifier is `io.github.raimondarias.clauth` (change before any store listing).
 
 ## What does *not* change per platform
 

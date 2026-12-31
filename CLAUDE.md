@@ -26,7 +26,8 @@ are in **English**.
    `vault_reveal` / `totp_now`.
 3. Wrong password ≡ corrupted file error (no oracle).
 4. Saves are atomic (temp + rename); revision is monotonic and bound
-   into payload AAD (rollback fails loudly).
+   into payload AAD (editing it fails; replacing the whole file with an
+   older copy is not detected). The previous file is kept as `.bak`.
 5. Key material lives in `Zeroizing` buffers; lock/drop wipes it.
 6. Empty/absent secret field on save = "preserve stored secret"
    (merge in Rust). Explicit clear must be a deliberate, tested path.
@@ -36,8 +37,8 @@ are in **English**.
 ## Commands
 
 ```bash
-cargo test -p clauth-core     # 35 unit + 3 e2e tests (RFC vectors, PGP fixture, importers)
-cargo clippy -p clauth-core --all-targets
+cargo test --workspace         # needs `npm run build` first
+cargo clippy --workspace --all-targets -- -D warnings
 npm run typecheck && npm run build
 npm run tauri:dev             # desktop app
 npm run tauri:android:dev     # needs JDK + Android SDK (docs/MOBILE.md)
