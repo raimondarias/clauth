@@ -51,18 +51,34 @@
     background: rgb(111 102 246 / 0.45);
   }
 
-  /* Slim, quiet scrollbars that match the theme */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: #2b303d transparent;
+  /* Native controls, scrollbars included, follow the dark theme. */
+  :root {
+    color-scheme: dark;
+  }
+
+  /* Thin scrollbars with no visible track. WebKit and Chromium ignore the
+     pseudo-elements once the standard properties are set, so those are only
+     for Firefox. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: #2b303d transparent;
+    }
   }
   *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
   *::-webkit-scrollbar-thumb {
     background: #2b303d;
     border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: #3d4456;
   }
 
   input[type="number"]::-webkit-outer-spin-button,

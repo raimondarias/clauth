@@ -22,3 +22,11 @@ codegen-units = 1
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Keeps `target/` small: line numbers in backtraces for our own crates, no
+# debug symbols for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
