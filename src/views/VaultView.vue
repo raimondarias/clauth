@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   KeyRound,
   FileText,
@@ -19,24 +19,39 @@ import {
   Plus,
   Clock,
 } from "lucide-vue-next";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
+import { useSettingsStore } from "@/stores/settings";
+import { useVaultListShortcuts } from "@/lib/shortcuts";
 import { copyText } from "@/lib/clipboard";
 import { openWebsite } from "@/lib/openUrl";
 import { toast } from "@/lib/toast";
-import type { ItemKind, VaultItem } from "@/lib/types";
+import type { ItemKind, RevealResult, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const settings = useSettingsStore();
 
 const selectedId = ref<string | null>(null);
-const revealed = ref<Record<string, string>>({});
-const revealedPassword = ref(false);
+/** Secrets of the selected item only, and which of them are on screen. */
+const secrets = ref<(RevealResult & { id: string }) | null>(null);
+const shown = ref({ password: false, cardNumber: false, cardCvc: false });
+const listEl = ref<HTMLElement | null>(null);
 const totpDisplay = ref<{ code: string; remainingSecs: number; period: number } | null>(null);
-const confirmPurgeId = ref<string | null>(null);
+const purgeTarget = ref<VaultItem | null>(null);
+const confirmEmptyTrash = ref(false);
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 
 const inTrash = computed(() => ui.filter === "trash");
+const trashCount = computed(() => vault.items.filter((i) => i.deletedAt).length);
+const listTitle = computed(() => {
+  if (ui.filter === "trash") return "Trash";
+  if (ui.filter === "favorites") return "Favorites";
+  if (ui.filter.startsWith("folder:")) return ui.filter.slice("folder:".length);
+  if (ui.filter.startsWith("tag:")) return `#${ui.filter.slice("tag:".length)}`;
+  return "All items";
+});
 
 const filtered = computed(() => {
   let list = vault.items;
@@ -60,8 +75,13 @@ const filtered = computed(() => {
         .includes(q),
     );
   }
-  // Favorites first, then alphabetical.
-  return [...list].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title));
+  // Favorites first, then the chosen order.
+  return [...list].sort(
+    (a, b) =>
+      Number(b.favorite) - Number(a.favorite) ||
+      (settings.sort === "updated" ? b.updatedAt - a.updatedAt : 0) ||
+      a.title.localeCompare(b.title),
+  );
 });
 
 const selected = computed<VaultItem | null>(
@@ -71,7 +91,6 @@ const selected = computed<VaultItem | null>(
 watch(filtered, (list) => {
   if (!list.some((i) => i.id === selectedId.value)) {
     selectedId.value = list[0]?.id ?? null;
-    revealedPassword.value = false;
   }
 });
 
@@ -79,7 +98,6 @@ watch(
   () => ui.filter,
   () => {
     selectedId.value = null;
-    confirmPurgeId.value = null;
   },
 );
 
@@ -128,69 +146,105 @@ onBeforeUnmount(() => {
 // Revealed secrets are cached only while the same, unmodified item is
 // selected: keeping them longer would show or copy a stale password.
 watch(selected, () => {
-  revealed.value = {};
-  revealedPassword.value = false;
-  confirmPurgeId.value = null;
+  secrets.value = null;
+  shown.value = { password: false, cardNumber: false, cardCvc: false };
+  purgeTarget.value = null;
   void refreshTotp();
 });
 
-async function toggleRevealPassword() {
+/** Cached only if `item` is still selected once the secrets arrive. */
+async function loadSecrets(item: VaultItem): Promise<RevealResult | null> {
+  if (secrets.value?.id === item.id) return secrets.value;
+  try {
+    const r = await vault.reveal(item.id);
+    if (selected.value === item) secrets.value = { ...r, id: item.id };
+    return r;
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
+    return null;
+  }
+}
+
+async function toggleReveal(field: keyof typeof shown.value) {
   const item = selected.value;
   if (!item) return;
-  if (revealedPassword.value) {
-    revealedPassword.value = false;
-    return;
-  }
-  if (!revealed.value[item.id]) {
-    try {
-      const r = await vault.reveal(item.id);
-      revealed.value = {
-        ...revealed.value,
-        [item.id]: r.password ?? "",
-        [`card:${item.id}`]: r.cardNumber ?? "",
-        [`cvc:${item.id}`]: r.cardCvc ?? "",
-      };
-    } catch (e) {
-      toast(vault.errMessage(e), "error");
-      return;
-    }
-  }
-  revealedPassword.value = true;
+  if (!shown.value[field] && !(await loadSecrets(item))) return;
+  if (selected.value === item) shown.value[field] = !shown.value[field];
+}
+
+function groupDigits(value: string): string {
+  return value.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
+}
+
+function maskedCardNumber(item: VaultItem): string {
+  // The last four are known only once the secrets have crossed (or in demo mode).
+  const number = (secrets.value?.cardNumber ?? item.cardNumber ?? "").replace(/\s+/g, "");
+  return `•••• •••• •••• ${number.slice(-4) || "••••"}`;
 }
 
 async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "cardCvc" | "url" | "username") {
-  if (field === "username" && item.username) return copyText(item.username, "Username copied");
-  if (field === "url" && item.url) return copyText(item.url, "URL copied");
-  if (field === "password") {
-    if (!revealed.value[item.id]) {
-      const r = await vault.reveal(item.id);
-      revealed.value = { ...revealed.value, [item.id]: r.password ?? "" };
-    }
-    if (revealed.value[item.id]) return copyText(revealed.value[item.id], "Password copied");
-    toast("No password stored", "error");
+  if (field === "username") {
+    if (item.username) await copyText(item.username, "Username copied");
     return;
   }
-  if (field === "cardNumber") {
-    const r = await vault.reveal(item.id);
-    if (r.cardNumber) return copyText(r.cardNumber, "Card number copied");
+  if (field === "url") {
+    if (item.url) await copyText(item.url, "URL copied");
+    return;
   }
-  if (field === "cardCvc") {
-    const r = await vault.reveal(item.id);
-    if (r.cardCvc) return copyText(r.cardCvc, "CVC copied");
+  const r = await loadSecrets(item);
+  if (!r) return;
+  if (field === "password") {
+    if (r.password) await copyText(r.password, "Password copied");
+    else toast("No password stored", "error");
+  } else if (field === "cardNumber" && r.cardNumber) {
+    await copyText(r.cardNumber, "Card number copied");
+  } else if (field === "cardCvc" && r.cardCvc) {
+    await copyText(r.cardCvc, "CVC copied");
   }
 }
+
+function moveSelection(delta: 1 | -1) {
+  const list = filtered.value;
+  if (!list.length) return;
+  const current = list.findIndex((i) => i.id === selected.value?.id);
+  const index = Math.min(Math.max(current + delta, 0), list.length - 1);
+  selectedId.value = list[index].id;
+  // A focused row button would swallow Enter and reselect the old item.
+  const active = document.activeElement as HTMLElement | null;
+  if (active && listEl.value?.contains(active)) active.blur();
+  void nextTick(() => listEl.value?.children[index]?.scrollIntoView({ block: "nearest" }));
+}
+
+useVaultListShortcuts({
+  move: moveSelection,
+  copyPassword: () => {
+    const item = selected.value;
+    if (item?.kind === "login" && item.hasPassword) void copySecret(item, "password");
+  },
+});
 
 async function onTrash(item: VaultItem) {
   await vault.trashItem(item.id);
 }
 
-async function onPurge(item: VaultItem) {
-  if (confirmPurgeId.value !== item.id) {
-    confirmPurgeId.value = item.id;
-    return;
+async function onPurge() {
+  const item = purgeTarget.value;
+  purgeTarget.value = null;
+  if (!item) return;
+  try {
+    await vault.purgeItem(item.id);
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
   }
-  confirmPurgeId.value = null;
-  await vault.purgeItem(item.id);
+}
+
+async function onEmptyTrash() {
+  confirmEmptyTrash.value = false;
+  try {
+    await vault.emptyTrash();
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
+  }
 }
 
 function formatTotp(code: string): string {
@@ -206,12 +260,17 @@ function formatTotp(code: string): string {
       :class="selected && selectedId ? 'hidden md:flex' : 'flex'"
       aria-label="Vault items"
     >
-      <div class="flex items-center justify-between border-b border-line px-4 py-3">
-        <h2 class="text-sm font-semibold text-zinc-100">
-          {{ ui.filter === "trash" ? "Trash" : "All items" }}
-          <span class="ml-1 font-normal text-zinc-500">{{ filtered.length }}</span>
+      <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        <h2 class="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold text-zinc-100">
+          <span class="truncate">{{ listTitle }}</span>
+          <span class="font-normal text-zinc-500">{{ filtered.length }}</span>
         </h2>
-        <button class="text-xs text-accent-2 hover:text-white sm:hidden" @click="ui.openEditor({ item: null, kind: 'login' })">+ New</button>
+        <select v-model="settings.sort" class="field select w-auto py-1.5 text-xs" aria-label="Sort by">
+          <option value="name">Name</option>
+          <option value="updated">Recently updated</option>
+        </select>
+        <button v-if="inTrash && trashCount" class="btn btn-danger-ghost btn-sm" @click="confirmEmptyTrash = true">Empty trash</button>
+        <button v-if="!inTrash" class="text-xs text-accent-2 hover:text-white sm:hidden" @click="ui.openEditor({ item: null, kind: 'login' })">+ New</button>
       </div>
 
       <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -229,7 +288,7 @@ function formatTotp(code: string): string {
         </button>
       </div>
 
-      <ul v-else class="min-h-0 flex-1 overflow-y-auto p-2">
+      <ul v-else ref="listEl" class="min-h-0 flex-1 overflow-y-auto p-2">
         <li v-for="item in filtered" :key="item.id">
           <button
             class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ease-out active:scale-[0.99]"
@@ -300,10 +359,10 @@ function formatTotp(code: string): string {
           <div v-if="selected.hasPassword && selected.kind === 'login'" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
             <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Password</dt>
             <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">
-              {{ revealedPassword && revealed[selected.id] ? revealed[selected.id] : "••••••••••••" }}
+              {{ shown.password && secrets?.password ? secrets.password : "••••••••••••" }}
             </dd>
-            <button class="icon-btn" :title="revealedPassword ? 'Hide password' : 'Reveal password'" @click="toggleRevealPassword">
-              <EyeOff v-if="revealedPassword" class="h-4 w-4" />
+            <button class="icon-btn" :title="shown.password ? 'Hide password' : 'Reveal password'" @click="toggleReveal('password')">
+              <EyeOff v-if="shown.password" class="h-4 w-4" />
               <Eye v-else class="h-4 w-4" />
             </button>
             <button class="icon-btn" title="Copy" @click="copySecret(selected, 'password')"><Copy class="h-4 w-4" /></button>
@@ -323,7 +382,13 @@ function formatTotp(code: string): string {
             </div>
             <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Number</dt>
-              <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">•••• •••• •••• {{ revealed[`card:${selected.id}`] ? revealed[`card:${selected.id}`].slice(-4) : "••••" }}</dd>
+              <dd class="min-w-0 flex-1 font-mono text-sm break-words text-zinc-100">
+                {{ shown.cardNumber && secrets?.cardNumber ? groupDigits(secrets.cardNumber) : maskedCardNumber(selected) }}
+              </dd>
+              <button class="icon-btn" :title="shown.cardNumber ? 'Hide card number' : 'Reveal card number'" @click="toggleReveal('cardNumber')">
+                <EyeOff v-if="shown.cardNumber" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
               <button class="icon-btn" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
             </div>
             <div v-if="selected.cardExpiry" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
@@ -332,7 +397,11 @@ function formatTotp(code: string): string {
             </div>
             <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">CVC</dt>
-              <dd class="flex-1 font-mono text-sm text-zinc-100">•••</dd>
+              <dd class="min-w-0 flex-1 font-mono text-sm break-all text-zinc-100">{{ shown.cardCvc && secrets?.cardCvc ? secrets.cardCvc : "•••" }}</dd>
+              <button class="icon-btn" :title="shown.cardCvc ? 'Hide CVC' : 'Reveal CVC'" @click="toggleReveal('cardCvc')">
+                <EyeOff v-if="shown.cardCvc" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
               <button class="icon-btn" title="Copy CVC" @click="copySecret(selected, 'cardCvc')"><Copy class="h-4 w-4" /></button>
             </div>
           </template>
@@ -378,17 +447,29 @@ function formatTotp(code: string): string {
             </button>
           </template>
           <template v-else>
-            <button
-              class="flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium text-white"
-              :class="confirmPurgeId === selected.id ? 'bg-rose2' : 'border border-rose2/50 text-rose2 hover:bg-rose2/10'"
-              @click="onPurge(selected)"
-            >
-              <XCircle class="h-4 w-4" />
-              {{ confirmPurgeId === selected.id ? "Click again to delete forever" : "Delete forever" }}
+            <button class="btn btn-danger-ghost" @click="purgeTarget = selected">
+              <XCircle class="h-4 w-4" /> Delete forever
             </button>
           </template>
         </div>
       </div>
     </section>
+
+    <ConfirmDialog
+      v-if="purgeTarget"
+      :title="`Delete “${purgeTarget.title}” forever?`"
+      message="This cannot be undone."
+      confirm-label="Delete forever"
+      @confirm="onPurge"
+      @cancel="purgeTarget = null"
+    />
+    <ConfirmDialog
+      v-if="confirmEmptyTrash"
+      title="Empty trash?"
+      :message="`${trashCount} item${trashCount === 1 ? '' : 's'} will be permanently deleted. This cannot be undone.`"
+      confirm-label="Empty trash"
+      @confirm="onEmptyTrash"
+      @cancel="confirmEmptyTrash = false"
+    />
   </div>
 </template>

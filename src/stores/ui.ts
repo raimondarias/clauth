@@ -16,7 +16,6 @@ export const useUiStore = defineStore("ui", () => {
   const filter = ref("all");
   const editor = ref<EditorRequest | null>(null);
   const importOpen = ref(false);
-  const searchInputEl = ref<HTMLInputElement | null>(null);
 
   function openEditor(req: Omit<EditorRequest, "key">) {
     editor.value = { ...req, key: Date.now() };
@@ -24,11 +23,6 @@ export const useUiStore = defineStore("ui", () => {
 
   function closeEditor() {
     editor.value = null;
-  }
-
-  function focusSearch() {
-    searchInputEl.value?.focus();
-    searchInputEl.value?.select();
   }
 
   /** Forgets everything tied to the unlocked session. */
@@ -39,5 +33,5 @@ export const useUiStore = defineStore("ui", () => {
     importOpen.value = false;
   }
 
-  return { reset, query, filter, editor, importOpen, searchInputEl, openEditor, closeEditor, focusSearch };
+  return { reset, query, filter, editor, importOpen, openEditor, closeEditor };
 });

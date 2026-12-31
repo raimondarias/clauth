@@ -18,6 +18,12 @@ withDefaults(
 defineEmits<{ generate: [] }>();
 
 const visible = ref(false);
+const capsLock = ref(false);
+
+function checkCapsLock(e: KeyboardEvent | MouseEvent) {
+  // Autofill can dispatch plain events without modifier information.
+  if (typeof e.getModifierState === "function") capsLock.value = e.getModifierState("CapsLock");
+}
 </script>
 
 <template>
@@ -32,6 +38,10 @@ const visible = ref(false);
         :placeholder="placeholder"
         :autocomplete="autocomplete"
         class="min-w-0 flex-1 bg-transparent py-2.5 font-mono text-sm text-zinc-100 outline-none placeholder:font-sans placeholder:text-zinc-600"
+        @keydown="checkCapsLock"
+        @keyup="checkCapsLock"
+        @mousedown="checkCapsLock"
+        @blur="capsLock = false"
       />
       <button v-if="showGenerate" type="button" class="icon-btn shrink-0" title="Generate" @click="$emit('generate')">
         <RefreshCw class="h-4 w-4" />
@@ -44,6 +54,7 @@ const visible = ref(false);
         <Eye v-else class="h-4 w-4" />
       </button>
     </div>
+    <p v-if="capsLock" class="mt-1.5 text-xs text-amber2" role="status">Caps Lock is on.</p>
     <p v-if="hint" class="field-hint">{{ hint }}</p>
   </div>
 </template>

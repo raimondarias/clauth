@@ -11,9 +11,12 @@ import {
   HardDriveUpload,
   TriangleAlert,
   Check,
+  Keyboard,
 } from "lucide-vue-next";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import { SHORTCUTS } from "@/lib/shortcuts";
 import { useVaultStore } from "@/stores/vault";
 import { useSettingsStore } from "@/stores/settings";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
@@ -79,10 +82,6 @@ async function onExport() {
 }
 
 async function onImport() {
-  if (!confirmImport.value) {
-    confirmImport.value = true;
-    return;
-  }
   confirmImport.value = false;
   try {
     const done = await vault.importBackup();
@@ -217,13 +216,11 @@ async function onLock() {
               <span class="mt-0.5 block text-xs text-zinc-500">Encrypted vault file.</span>
             </span>
           </button>
-          <button class="flex items-start gap-3 rounded-xl border border-line-2 bg-panel-2 px-4 py-3.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-accent/60 hover:shadow-lift active:translate-y-0" @click="onImport">
+          <button class="flex items-start gap-3 rounded-xl border border-line-2 bg-panel-2 px-4 py-3.5 text-left transition-all duration-150 hover:-translate-y-px hover:border-accent/60 hover:shadow-lift active:translate-y-0" @click="confirmImport = true">
             <HardDriveDownload class="mt-0.5 h-5 w-5 shrink-0 text-accent-2" />
             <span>
-              <span class="block text-sm font-medium text-zinc-100">{{ confirmImport ? "Tap again to replace" : "Import backup" }}</span>
-              <span class="mt-0.5 block text-xs text-zinc-500">
-                {{ confirmImport ? "Replaces this device vault." : "Restore from a backup file." }}
-              </span>
+              <span class="block text-sm font-medium text-zinc-100">Import backup</span>
+              <span class="mt-0.5 block text-xs text-zinc-500">Restore from a backup file.</span>
             </span>
           </button>
         </div>
@@ -236,6 +233,19 @@ async function onLock() {
           </p>
           <span class="rounded-md border border-line bg-panel-3 px-2 py-1 text-[11px] text-zinc-500">Soon</span>
         </div>
+      </section>
+
+      <!-- Keyboard shortcuts -->
+      <section class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="kb-h">
+        <h2 id="kb-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <Keyboard class="h-4.5 w-4.5 text-zinc-400" /> Keyboard shortcuts
+        </h2>
+        <dl class="mt-3 space-y-1.5 text-sm">
+          <div v-for="s in SHORTCUTS" :key="s.keys" class="flex items-center justify-between gap-3">
+            <dt class="text-zinc-500">{{ s.label }}</dt>
+            <dd><kbd class="rounded border border-line bg-panel-3 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-zinc-200">{{ s.keys }}</kbd></dd>
+          </div>
+        </dl>
       </section>
 
       <!-- Session -->
@@ -253,5 +263,14 @@ async function onLock() {
         </button>
       </section>
     </div>
+
+    <ConfirmDialog
+      v-if="confirmImport"
+      title="Replace this vault?"
+      message="Importing a backup replaces the vault on this device. Your current vault is kept in a &quot;backups&quot; folder next to it. You will need the backup's master password to unlock."
+      confirm-label="Choose backup…"
+      @confirm="onImport"
+      @cancel="confirmImport = false"
+    />
   </div>
 </template>

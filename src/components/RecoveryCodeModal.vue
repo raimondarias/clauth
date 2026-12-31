@@ -4,11 +4,15 @@ import { Copy, Download, KeyRound } from "lucide-vue-next";
 import { useVaultStore } from "@/stores/vault";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
+import { useDialog } from "@/lib/useDialog";
 
 // Lives at the app root so that navigating after vault creation cannot
 // unmount it before the user has seen the code.
 const vault = useVaultStore();
 const acknowledged = ref(false);
+const dialog = ref<HTMLElement | null>(null);
+// No Escape handler: the code is shown once and must be acknowledged.
+useDialog(dialog);
 
 watch(
   () => vault.recoveryCode,
@@ -28,6 +32,7 @@ async function save() {
   <Transition name="modal">
     <div
       v-if="vault.recoveryCode"
+      ref="dialog"
       class="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"

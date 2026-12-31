@@ -130,7 +130,8 @@ async function onSubmit() {
         >
           <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" />
           <Lock v-else class="h-4 w-4" />
-          {{ isCreate ? "Create vault" : mode === "recovery" ? "Unlock with recovery code" : "Unlock" }}
+          <template v-if="vault.busy">{{ isCreate ? "Creating vault…" : "Unlocking…" }}</template>
+          <template v-else>{{ isCreate ? "Create vault" : mode === "recovery" ? "Unlock with recovery code" : "Unlock" }}</template>
         </button>
 
         <div v-if="!isCreate" class="mt-4 flex items-center justify-between gap-3">

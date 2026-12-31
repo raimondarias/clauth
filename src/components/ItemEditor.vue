@@ -3,9 +3,12 @@ import { computed, onMounted, ref } from "vue";
 import { X, Link2, ShieldCheck, KeyRound } from "lucide-vue-next";
 import PasswordField from "./PasswordField.vue";
 import Switch from "./Switch.vue";
+import StrengthMeter from "./StrengthMeter.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import { useVaultStore, newId, nowSeconds } from "@/stores/vault";
 import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
+import { useDialog } from "@/lib/useDialog";
 import type { ItemKind, TotpAlgorithm, VaultItem } from "@/lib/types";
 
 const props = defineProps<{
@@ -65,6 +68,48 @@ const folders = computed(() => {
   return [...set].sort();
 });
 
+/** Every editable value, to detect unsaved changes. */
+function formValues() {
+  return {
+    title: title.value,
+    username: username.value,
+    password: password.value,
+    url: url.value,
+    cardholderName: cardholderName.value,
+    cardNumber: cardNumber.value,
+    cardExpiry: cardExpiry.value,
+    cardCvc: cardCvc.value,
+    notes: notes.value,
+    tags: tagsText.value,
+    folder: folder.value,
+    favorite: favorite.value,
+    // On a new item this only follows the kind picker.
+    showTotp: !!props.item && showTotp.value,
+    totpSecret: totpSecret.value,
+    totpIssuer: totpIssuer.value,
+    totpAccount: totpAccount.value,
+    totpDigits: totpDigits.value,
+    totpPeriod: totpPeriod.value,
+    totpAlgorithm: totpAlgorithm.value,
+    otpauthUri: otpauthUri.value,
+  };
+}
+
+// A prefilled (generated) password is not saved yet, so it counts as a change.
+const baseline = { ...formValues(), password: "", title: props.item?.title ?? "" };
+const confirmDiscard = ref(false);
+const dialog = ref<HTMLElement | null>(null);
+
+function requestClose() {
+  if (saving.value) return;
+  const current = formValues();
+  const dirty = (Object.keys(current) as (keyof typeof current)[]).some((k) => current[k] !== baseline[k]);
+  if (dirty) confirmDiscard.value = true;
+  else emit("cancel");
+}
+
+useDialog(dialog, { onEscape: requestClose });
+
 const inputCls = "field";
 const labelCls = "field-label";
 
@@ -79,6 +124,12 @@ onMounted(async () => {
     cardCvc.value = revealed.cardCvc ?? "";
     totpSecret.value = revealed.totpSecret ?? "";
     secretsLoaded.value = true;
+    Object.assign(baseline, {
+      password: revealed.password ?? "",
+      cardNumber: cardNumber.value,
+      cardCvc: cardCvc.value,
+      totpSecret: totpSecret.value,
+    });
   } catch (e) {
     error.value = `Stored secrets could not be loaded and will be left unchanged. ${vault.errMessage(e)}`;
   }
@@ -200,11 +251,16 @@ async function save() {
 
 <template>
   <Transition name="modal">
-  <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" @click.self="emit('cancel')">
-    <div class="modal-card flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line-2 bg-panel shadow-pop sm:rounded-2xl">
+  <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" @click.self="requestClose">
+    <div
+      ref="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="editor-title"
+      class="modal-card flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-line-2 bg-panel shadow-pop sm:rounded-2xl">
       <div class="flex items-center justify-between border-b border-line px-5 py-4">
-        <h2 class="text-base font-semibold text-zinc-50">{{ heading }}</h2>
-        <button class="icon-btn" @click="emit('cancel')" aria-label="Close">
+        <h2 id="editor-title" class="text-base font-semibold text-zinc-50">{{ heading }}</h2>
+        <button class="icon-btn" @click="requestClose" aria-label="Close">
           <X class="h-5 w-5" />
         </button>
       </div>
@@ -237,6 +293,7 @@ async function save() {
             <input v-model="username" :class="inputCls" placeholder="you@example.com" autocomplete="username" />
           </div>
           <PasswordField v-model="password" label="Password" placeholder="Password" autocomplete="new-password" show-generate @generate="generatePassword" />
+          <StrengthMeter :password="password" />
           <div>
             <label :class="labelCls">Website</label>
             <input v-model="url" :class="inputCls" placeholder="https://example.com" autocomplete="off" inputmode="url" />
@@ -306,7 +363,7 @@ async function save() {
                 <input v-model="totpAccount" :class="inputCls" placeholder="you@example.com" />
               </div>
             </div>
-            <div class="grid grid-cols-3 gap-3">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
                 <label :class="labelCls">Digits</label>
                 <select v-model.number="totpDigits" :class="inputCls + ' select'">
@@ -352,7 +409,7 @@ async function save() {
       </form>
 
       <div class="flex items-center justify-end gap-2 border-t border-line px-5 py-4">
-        <button type="button" class="btn btn-secondary" @click="emit('cancel')">Cancel</button>
+        <button type="button" class="btn btn-secondary" @click="requestClose">Cancel</button>
         <button
           type="button"
           class="btn btn-primary"
@@ -365,4 +422,13 @@ async function save() {
     </div>
   </div>
   </Transition>
+
+  <ConfirmDialog
+    v-if="confirmDiscard"
+    title="Discard changes?"
+    message="Your unsaved changes will be lost."
+    confirm-label="Discard"
+    @confirm="emit('cancel')"
+    @cancel="confirmDiscard = false"
+  />
 </template>

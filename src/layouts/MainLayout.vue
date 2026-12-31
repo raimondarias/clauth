@@ -24,6 +24,7 @@ import ImportModal from "@/components/ImportModal.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { useSettingsStore } from "@/stores/settings";
+import { modShortcut, useShortcuts } from "@/lib/shortcuts";
 import type { ItemKind } from "@/lib/types";
 
 const vault = useVaultStore();
@@ -31,6 +32,8 @@ const ui = useUiStore();
 const settings = useSettingsStore();
 const route = useRoute();
 const router = useRouter();
+
+useShortcuts();
 
 const newMenuOpen = ref(false);
 const newMenuRef = ref<HTMLElement | null>(null);
@@ -212,14 +215,13 @@ watch(
         <div class="relative hidden flex-1 sm:block sm:max-w-md">
           <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500" />
           <input
-            ref="ui.searchInputEl"
             v-model="ui.query"
             type="search"
             placeholder="Search…"
             class="field py-2 pr-14 pl-9"
             @keydown.escape="ui.query = ''"
           />
-          <kbd class="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-line bg-panel-3 px-1.5 py-0.5 text-[10px] text-zinc-500 lg:block">Ctrl K</kbd>
+          <kbd class="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 rounded border border-line bg-panel-3 px-1.5 py-0.5 text-[10px] text-zinc-500 lg:block">{{ modShortcut("K") }}</kbd>
         </div>
 
         <div class="ml-auto flex items-center gap-2">
@@ -299,20 +301,33 @@ watch(
             <Logo />
             <button class="icon-btn" aria-label="Close" @click="mobileNavOpen = false"><X class="h-5 w-5" /></button>
           </div>
-          <div class="space-y-1">
+          <div class="min-h-0 flex-1 space-y-1 overflow-y-auto">
             <button class="nav-row w-full" @click="ui.filter = 'all'; mobileNavOpen = false; router.push({ name: 'vault' })"><LayoutGrid class="h-4 w-4" /> All items</button>
             <button class="nav-row w-full" @click="ui.filter = 'favorites'; mobileNavOpen = false; router.push({ name: 'vault' })"><Star class="h-4 w-4" /> Favorites</button>
-            <button v-if="folders.length" v-for="f in folders" :key="f" class="nav-row w-full" @click="ui.filter = `folder:${f}`; mobileNavOpen = false; router.push({ name: 'vault' })"><Folder class="h-4 w-4" /> {{ f }}</button>
+            <button v-if="folders.length" v-for="f in folders" :key="f" class="nav-row w-full" @click="ui.filter = `folder:${f}`; mobileNavOpen = false; router.push({ name: 'vault' })"><Folder class="h-4 w-4 shrink-0" /> <span class="truncate">{{ f }}</span></button>
             <button class="nav-row w-full" @click="ui.filter = 'trash'; mobileNavOpen = false; router.push({ name: 'vault' })"><Trash2 class="h-4 w-4" /> Trash</button>
+            <template v-if="tags.length">
+              <p class="px-3 pt-4 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-600 uppercase">Tags</p>
+              <button
+                v-for="[tag, count] in tags"
+                :key="tag"
+                class="nav-row w-full"
+                :class="{ 'nav-row-active': ui.filter === `tag:${tag}` }"
+                @click="ui.filter = `tag:${tag}`; mobileNavOpen = false; router.push({ name: 'vault' })"
+              >
+                <Tag class="h-4 w-4 shrink-0" /> <span class="truncate">{{ tag }}</span>
+                <span class="ml-auto text-xs text-zinc-500">{{ count }}</span>
+              </button>
+            </template>
           </div>
-          <button class="nav-row mt-auto w-full" @click="onLock">
+          <button class="nav-row mt-2 w-full" @click="onLock">
             <Lock class="h-4 w-4" /> Lock
           </button>
         </div>
       </div>
     </Transition>
 
-    <ImportModal v-if="ui.importOpen" @close="ui.importOpen = false" @imported="ui.importOpen = false" />
+    <ImportModal v-if="ui.importOpen" @close="ui.importOpen = false" />
 
     <!-- Global item editor -->
     <ItemEditor

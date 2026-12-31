@@ -9,29 +9,32 @@ interface Settings {
   autoLockMinutes: number;
   /** Seconds before copied secrets are cleared from the clipboard. 0 = never. */
   clipboardClearSeconds: number;
-  theme: "dark" | "light";
+  /** Order of the vault list. */
+  sort: "name" | "updated";
 }
+
+const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name" };
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { autoLockMinutes: 5, clipboardClearSeconds: 45, theme: "dark", ...JSON.parse(raw) };
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
   } catch {
     /* ignore */
   }
-  return { autoLockMinutes: 5, clipboardClearSeconds: 45, theme: "dark" };
+  return { ...DEFAULTS };
 }
 
 export const useSettingsStore = defineStore("settings", () => {
   const initial = load();
   const autoLockMinutes = ref(initial.autoLockMinutes);
   const clipboardClearSeconds = ref(initial.clipboardClearSeconds);
-  const theme = ref<Settings["theme"]>(initial.theme);
+  const sort = ref<Settings["sort"]>(initial.sort);
 
   setClipboardClearSeconds(clipboardClearSeconds.value);
 
   watch(
-    [autoLockMinutes, clipboardClearSeconds, theme],
+    [autoLockMinutes, clipboardClearSeconds, sort],
     () => {
       try {
         localStorage.setItem(
@@ -39,17 +42,16 @@ export const useSettingsStore = defineStore("settings", () => {
           JSON.stringify({
             autoLockMinutes: autoLockMinutes.value,
             clipboardClearSeconds: clipboardClearSeconds.value,
-            theme: theme.value,
+            sort: sort.value,
           }),
         );
       } catch {
         /* storage unavailable */
       }
       setClipboardClearSeconds(clipboardClearSeconds.value);
-      document.documentElement.classList.toggle("dark", theme.value === "dark");
     },
     { immediate: true },
   );
 
-  return { autoLockMinutes, clipboardClearSeconds, theme };
+  return { autoLockMinutes, clipboardClearSeconds, sort };
 });

@@ -11,7 +11,7 @@ const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 
-// Apply persisted settings (theme class, clipboard timer) before mount.
+// Apply persisted settings (clipboard timer) before mount.
 useSettingsStore(pinia);
 
 const vault = useVaultStore(pinia);
@@ -45,15 +45,5 @@ for (const event of ["mousemove", "mousedown", "keydown", "touchstart", "wheel"]
 }
 setInterval(() => void lockIfIdle(), 5_000);
 document.addEventListener("visibilitychange", () => void lockIfIdle());
-
-// --- Ctrl/Cmd+K focuses search ---
-window.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    const input = document.querySelector<HTMLInputElement>('input[type="search"]');
-    input?.focus();
-    input?.select();
-  }
-});
 
 app.mount("#app");

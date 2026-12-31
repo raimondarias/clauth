@@ -80,8 +80,14 @@ export const useVaultStore = defineStore("vault", () => {
   }
 
   async function persist() {
-    if (mode === "tauri") {
+    if (mode !== "tauri") return;
+    try {
       revision.value = await tauriSaveItems(items.value);
+    } catch (e) {
+      // Never keep showing a change that did not reach the disk.
+      await loadItems().catch(() => {});
+      toast(errMessage(e), "error");
+      throw e;
     }
   }
 
@@ -260,6 +266,12 @@ export const useVaultStore = defineStore("vault", () => {
     toast("Item permanently deleted", "success");
   }
 
+  async function emptyTrash() {
+    items.value = items.value.filter((i) => !i.deletedAt);
+    await persist();
+    toast("Trash emptied", "success");
+  }
+
   async function toggleFavorite(id: string) {
     const item = items.value.find((i) => i.id === id);
     if (!item) return;
@@ -310,7 +322,8 @@ export const useVaultStore = defineStore("vault", () => {
     return estimateEntropyBits(password);
   }
 
-  async function importFromFile(passphrase?: string): Promise<{ added: number; skipped: number; warnings: string[] }> {
+  /** Returns null if no file was imported (dialog dismissed, or demo mode). */
+  async function importFromFile(passphrase?: string): Promise<{ added: number; skipped: number; warnings: string[] } | null> {
     if (mode === "tauri") {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({
@@ -321,7 +334,7 @@ export const useVaultStore = defineStore("vault", () => {
           { name: "All files", extensions: ["*"] },
         ],
       });
-      if (!selected || typeof selected !== "string") return { added: 0, skipped: 0, warnings: [] };
+      if (!selected || typeof selected !== "string") return null;
       const result = await tauriImportFile(selected, passphrase);
       revision.value = result.revision;
       await loadItems();
@@ -329,7 +342,7 @@ export const useVaultStore = defineStore("vault", () => {
       return result;
     }
     toast("File import works in the desktop/mobile app", "info");
-    return { added: 0, skipped: 0, warnings: [] };
+    return null;
   }
 
   async function importTotpText(text: string): Promise<{ added: number; skipped: number; warnings: string[] }> {
@@ -449,6 +462,7 @@ export const useVaultStore = defineStore("vault", () => {
     trashItem,
     restoreItem,
     purgeItem,
+    emptyTrash,
     toggleFavorite,
     reveal,
     totpNow,
