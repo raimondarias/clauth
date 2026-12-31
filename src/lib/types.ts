@@ -76,3 +76,36 @@ export interface PasswordOptions {
   includeSymbols: boolean;
   excludeAmbiguous: boolean;
 }
+
+export interface BiometricStatus {
+  /** "Touch ID", "Windows Hello" or "Biometrics". */
+  name: string;
+  available: boolean;
+  enabled: boolean;
+}
+
+/** Item ids only; password material never leaves the backend. */
+export interface HealthReport {
+  /** Logins that were checked. */
+  checked: number;
+  weak: string[];
+  /** Each inner list shares one password. */
+  reused: string[][];
+}
+
+export interface AutoBackupStatus {
+  folder: string | null;
+  /** Unix seconds. */
+  last_success: number | null;
+  last_error: string | null;
+}
+
+export interface PairRequest {
+  browser: string;
+  code: string;
+}
+
+export interface ExtensionStatus {
+  browsers: string[];
+  pending: PairRequest | null;
+}

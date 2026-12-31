@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Loader2 } from "lucide-vue-next";
+import { Fingerprint, Loader2 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
@@ -31,6 +31,24 @@ const canSubmit = computed(() => {
   if (mode.value === "recovery") return recoveryInput.value.trim().length > 0;
   return password.value.length > 0;
 });
+
+const offerBiometric = computed(
+  () => !isCreate.value && mode.value === "unlock" && vault.biometric.enabled && vault.biometric.available,
+);
+
+// Never prompts by itself: the user asks for it.
+onMounted(() => void vault.refreshBiometric());
+
+async function onBiometric() {
+  error.value = "";
+  try {
+    await vault.unlockWithBiometric();
+    await router.replace({ name: "vault" });
+  } catch (e) {
+    const message = vault.errMessage(e);
+    if (message !== "biometric check was cancelled") error.value = message;
+  }
+}
 
 async function onSubmit() {
   error.value = "";
@@ -87,6 +105,10 @@ async function onSubmit() {
 
       <form v-else class="space-y-4" @submit.prevent="onSubmit">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
+
+        <button v-if="offerBiometric" type="button" class="btn btn-secondary btn-lg w-full" :disabled="vault.busy" @click="onBiometric">
+          <Fingerprint class="h-5 w-5" /> Unlock with {{ vault.biometric.name }}
+        </button>
 
         <template v-if="isCreate || mode === 'unlock'">
           <div>

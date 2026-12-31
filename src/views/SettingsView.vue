@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
+  AppWindow,
   ChevronRight,
   ClipboardX,
   Download,
+  Fingerprint,
   FileUp,
+  HeartPulse,
   Keyboard,
   KeyRound,
   LifeBuoy,
@@ -19,6 +22,10 @@ import PasswordChangeForm from "@/components/PasswordChangeForm.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import Disclosure from "@/components/Disclosure.vue";
 import Modal from "@/components/Modal.vue";
+import Switch from "@/components/Switch.vue";
+import AutoBackupRow from "@/components/AutoBackupRow.vue";
+import ExtensionSettings from "@/components/ExtensionSettings.vue";
+import { isMobile } from "@/lib/api";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
@@ -30,7 +37,9 @@ const ui = useUiStore();
 const settings = useSettingsStore();
 const router = useRouter();
 
-const dialog = ref<"password" | "recovery" | null>(null);
+const dialog = ref<"password" | "recovery" | "biometric" | null>(null);
+const biometricPassword = ref("");
+const biometricError = ref("");
 const recoveryPassword = ref("");
 const recoveryError = ref("");
 const confirmImport = ref(false);
@@ -59,7 +68,38 @@ const clearText = computed(() => {
   return s ? `Copied secrets are erased after ${s} seconds` : "Never, copied secrets stay on the clipboard";
 });
 
-function openDialog(which: "password" | "recovery") {
+onMounted(() => void vault.refreshBiometric());
+
+const biometricText = computed(() =>
+  vault.biometric.available
+    ? "Open your vault without typing. Changing your password turns it off"
+    : "Not available on this computer",
+);
+
+async function onBiometricSwitch(on: boolean) {
+  if (on) return openDialog("biometric");
+  try {
+    await vault.disableBiometric();
+  } catch (e) {
+    toast(vault.errMessage(e), "error");
+  }
+}
+
+async function onEnableBiometric() {
+  if (!biometricPassword.value || vault.busy) return;
+  biometricError.value = "";
+  try {
+    await vault.enableBiometric(biometricPassword.value);
+    closeDialog();
+  } catch (e) {
+    const message = vault.errMessage(e);
+    if (message !== "biometric check was cancelled") biometricError.value = message;
+  }
+}
+
+function openDialog(which: "password" | "recovery" | "biometric") {
+  biometricPassword.value = "";
+  biometricError.value = "";
   recoveryPassword.value = "";
   recoveryError.value = "";
   dialog.value = which;
@@ -69,6 +109,7 @@ function closeDialog() {
   if (vault.busy) return;
   dialog.value = null;
   recoveryPassword.value = "";
+  biometricPassword.value = "";
 }
 
 async function onNewRecoveryCode() {
@@ -169,6 +210,19 @@ async function onLock() {
           </div>
 
           <template v-if="!vault.needsNewPassword">
+            <div class="row">
+              <span class="row-icon"><Fingerprint class="h-4.5 w-4.5" /></span>
+              <div class="min-w-0 flex-1">
+                <p class="text-[15px] text-zinc-100">Unlock with {{ vault.biometric.name }}</p>
+                <p class="text-[13px] text-zinc-500">{{ biometricText }}</p>
+              </div>
+              <Switch
+                :model-value="vault.biometric.available && vault.biometric.enabled"
+                :disabled="!vault.biometric.available"
+                :label="`Unlock with ${vault.biometric.name}`"
+                @update:model-value="onBiometricSwitch"
+              />
+            </div>
             <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="openDialog('password')">
               <span class="row-icon"><KeyRound class="h-4.5 w-4.5" /></span>
               <span class="min-w-0 flex-1">
@@ -185,9 +239,33 @@ async function onLock() {
               </span>
               <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
             </button>
+            <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="router.push({ name: 'health' })">
+              <span class="row-icon"><HeartPulse class="h-4.5 w-4.5" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[15px] text-zinc-100">Password health</span>
+                <span class="block text-[13px] text-zinc-500">Find weak and reused passwords</span>
+              </span>
+              <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
+            </button>
           </template>
         </div>
       </section>
+
+      <section v-if="!isMobile" aria-labelledby="quick-h">
+        <h2 id="quick-h" class="section-title">Quick access</h2>
+        <div class="panel overflow-hidden">
+          <div class="row">
+            <span class="row-icon"><AppWindow class="h-4.5 w-4.5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-[15px] text-zinc-100">Keep running in the menu bar when closed</p>
+              <p class="text-[13px] text-zinc-500">Closing the window hides it, so quick search stays one shortcut away</p>
+            </div>
+            <Switch v-model="settings.closeToTray" label="Keep running in the menu bar when closed" />
+          </div>
+        </div>
+      </section>
+
+      <ExtensionSettings v-if="!isMobile && !vault.needsNewPassword" />
 
       <section aria-labelledby="data-h">
         <h2 id="data-h" class="section-title">Your data</h2>
@@ -208,6 +286,7 @@ async function onLock() {
             </span>
             <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
           </button>
+          <AutoBackupRow v-if="!isMobile && !vault.needsNewPassword" />
           <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="confirmImport = true">
             <span class="row-icon"><Upload class="h-4.5 w-4.5" /></span>
             <span class="min-w-0 flex-1">
@@ -255,6 +334,17 @@ async function onLock() {
         <p v-if="recoveryError" class="alert-error" role="alert">{{ recoveryError }}</p>
         <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!recoveryPassword || vault.busy">
           Create new code
+        </button>
+      </form>
+    </Modal>
+
+    <Modal v-if="dialog === 'biometric'" :title="`Turn on ${vault.biometric.name}`" :busy="vault.busy" @close="closeDialog">
+      <form class="space-y-4 overflow-y-auto px-5 pt-2 pb-6 sm:px-6" @submit.prevent="onEnableBiometric">
+        <p class="text-sm text-zinc-400">Enter your master password to allow {{ vault.biometric.name }} to open this vault. Changing the password turns it off again.</p>
+        <PasswordField v-model="biometricPassword" label="Master password" autocomplete="current-password" />
+        <p v-if="biometricError" class="alert-error" role="alert">{{ biometricError }}</p>
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!biometricPassword || vault.busy">
+          Turn on
         </button>
       </form>
     </Modal>

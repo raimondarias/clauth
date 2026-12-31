@@ -87,6 +87,20 @@ export function seedDemoItems(): VaultItem[] {
       tags: ["shopping"],
     }),
     item({
+      id: "demo-8",
+      kind: "login",
+      title: "Old forum",
+      username: "octocat",
+      password: "demo123",
+    }),
+    item({
+      id: "demo-9",
+      kind: "login",
+      title: "Netflix",
+      username: "shopper@example.com",
+      password: "Tr0ub4dor&3-demo",
+    }),
+    item({
       id: "demo-5",
       kind: "card",
       title: "Visa •• 4242",

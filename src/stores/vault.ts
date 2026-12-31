@@ -2,6 +2,17 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import {
   isTauri,
+  tauriAutoBackupSet,
+  tauriAutoBackupStatus,
+  tauriBiometricDisable,
+  tauriBiometricEnable,
+  tauriBiometricStatus,
+  tauriExtensionConnect,
+  tauriExtensionDisconnect,
+  tauriExtensionPairDecide,
+  tauriExtensionStatus,
+  tauriPasswordHealth,
+  tauriUnlockBiometric,
   tauriImportFile,
   tauriImportTotpText,
   tauriCreate,
@@ -29,8 +40,13 @@ import { parseGoogleMigration, parseOtpauthUri, totpNow as totpNowLocal } from "
 import { toast } from "@/lib/toast";
 import { useUiStore } from "@/stores/ui";
 import type {
+  AutoBackupStatus,
+  BiometricStatus,
+  ExtensionStatus,
   Group,
+  HealthReport,
   ItemKind,
+  PairRequest,
   PasswordOptions,
   RevealResult,
   TotpConfig,
@@ -65,6 +81,14 @@ export const useVaultStore = defineStore("vault", () => {
   const busy = ref(false);
   /** Set right after creation; shown once by the recovery modal. */
   const recoveryCode = ref<string | null>(null);
+  const biometric = ref<BiometricStatus>({ name: "Biometrics", available: false, enabled: false });
+  /** Browser waiting for the user to allow or refuse it. */
+  const pairRequest = ref<PairRequest | null>(null);
+
+  // Demo mode stand-ins for what the backend keeps.
+  let demoBiometric = false;
+  let demoBackup: AutoBackupStatus = { folder: null, last_success: null, last_error: null };
+  let demoBrowsers: string[] = [];
 
   async function refreshStatus() {
     if (mode === "tauri") {
@@ -102,7 +126,11 @@ export const useVaultStore = defineStore("vault", () => {
   }
 
   async function persist() {
-    if (mode !== "tauri") return;
+    if (mode !== "tauri") {
+      // Lets views that watch the revision refresh in the demo too.
+      revision.value = (revision.value ?? 0) + 1;
+      return;
+    }
     try {
       revision.value = await tauriSaveData(items.value, storedGroups.value);
     } catch (e) {
@@ -176,6 +204,56 @@ export const useVaultStore = defineStore("vault", () => {
     }
   }
 
+  async function refreshBiometric() {
+    if (mode !== "tauri") {
+      biometric.value = { name: "Touch ID", available: true, enabled: demoBiometric };
+      return;
+    }
+    try {
+      biometric.value = await tauriBiometricStatus();
+    } catch {
+      biometric.value = { ...biometric.value, available: false, enabled: false };
+    }
+  }
+
+  async function enableBiometric(password: string) {
+    busy.value = true;
+    try {
+      if (mode === "tauri") await tauriBiometricEnable(password);
+      else demoBiometric = true;
+    } finally {
+      busy.value = false;
+      await refreshBiometric();
+    }
+  }
+
+  async function disableBiometric() {
+    try {
+      if (mode === "tauri") await tauriBiometricDisable();
+      else demoBiometric = false;
+    } finally {
+      await refreshBiometric();
+    }
+  }
+
+  async function unlockWithBiometric() {
+    busy.value = true;
+    try {
+      if (mode === "tauri") {
+        await tauriUnlockBiometric();
+        unlocked.value = true;
+        needsNewPassword.value = false;
+        await loadItems();
+        await refreshStatus();
+      } else {
+        unlocked.value = true;
+        if (items.value.length === 0) seedDemo();
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+
   /** `current` is null only right after a recovery-code unlock. */
   async function setNewPassword(current: string | null, password: string) {
     busy.value = true;
@@ -188,6 +266,9 @@ export const useVaultStore = defineStore("vault", () => {
       }
     } finally {
       busy.value = false;
+      // Changing the password turns biometric unlock off.
+      demoBiometric = false;
+      await refreshBiometric();
     }
   }
 
@@ -199,6 +280,8 @@ export const useVaultStore = defineStore("vault", () => {
         mode === "tauri" ? await tauriNewRecoveryCode(password) : "DEMO-ONLY-NOT-A-REAL-CODE";
     } finally {
       busy.value = false;
+      demoBiometric = false;
+      await refreshBiometric();
     }
   }
 
@@ -229,6 +312,11 @@ export const useVaultStore = defineStore("vault", () => {
         /* already locked */
       }
     }
+    resetSession();
+  }
+
+  /** Forgets everything from the unlocked session; the backend is already locked. */
+  function resetSession() {
     unlocked.value = false;
     needsNewPassword.value = false;
     items.value = [];
@@ -236,6 +324,7 @@ export const useVaultStore = defineStore("vault", () => {
     revision.value = null;
     // Nothing from the unlocked session may outlive it on screen.
     recoveryCode.value = null;
+    pairRequest.value = null;
     useUiStore().reset();
   }
 
@@ -507,7 +596,11 @@ export const useVaultStore = defineStore("vault", () => {
       unlocked.value = false;
       items.value = [];
       storedGroups.value = [];
-      await tauriImportBackup(selected);
+      try {
+        await tauriImportBackup(selected);
+      } finally {
+        await refreshBiometric();
+      }
       exists.value = true;
       toast("Backup imported — unlock with its master password", "success");
       return true;
@@ -516,7 +609,92 @@ export const useVaultStore = defineStore("vault", () => {
     return false;
   }
 
+  /** Weak and reused passwords, as item ids. */
+  async function passwordHealth(): Promise<HealthReport> {
+    if (mode === "tauri") return tauriPasswordHealth();
+    const logins = items.value.filter((i) => i.kind === "login" && !i.deletedAt && i.password);
+    const byPassword = new Map<string, string[]>();
+    for (const i of logins) byPassword.set(i.password!, [...(byPassword.get(i.password!) ?? []), i.id]);
+    return {
+      checked: logins.length,
+      weak: logins.filter((i) => i.password!.length < 10 || estimateEntropyBits(i.password!) < 50).map((i) => i.id),
+      reused: [...byPassword.values()].filter((g) => g.length > 1),
+    };
+  }
+
+  async function autoBackupStatus(): Promise<AutoBackupStatus> {
+    return mode === "tauri" ? tauriAutoBackupStatus() : demoBackup;
+  }
+
+  async function setAutoBackup(folder: string | null): Promise<AutoBackupStatus> {
+    if (mode === "tauri") return tauriAutoBackupSet(folder);
+    demoBackup = { folder, last_success: folder ? nowSeconds() : null, last_error: null };
+    return demoBackup;
+  }
+
+  /** Returns null if the folder dialog was dismissed. */
+  async function pickBackupFolder(): Promise<string | null> {
+    if (mode !== "tauri") return "/Users/you/Dropbox/Clauth backups";
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({ title: "Choose a folder for automatic backups", directory: true });
+    return typeof selected === "string" ? selected : null;
+  }
+
+  async function extensionStatus(): Promise<ExtensionStatus> {
+    return mode === "tauri" ? tauriExtensionStatus() : { browsers: [...demoBrowsers], pending: null };
+  }
+
+  /** Returns the browsers that were set up. */
+  async function connectExtension(): Promise<string[]> {
+    if (mode === "tauri") return tauriExtensionConnect();
+    // Demo: a sample browser asks to pair shortly after.
+    setTimeout(() => {
+      if (unlocked.value) pairRequest.value = { browser: "Chrome", code: "482913" };
+    }, 1200);
+    return ["Chrome", "Firefox"];
+  }
+
+  async function disconnectExtension() {
+    if (mode === "tauri") await tauriExtensionDisconnect();
+    else demoBrowsers = [];
+  }
+
+  /** Shows a pairing request that arrived while nobody was listening. */
+  async function checkPendingPair() {
+    if (mode !== "tauri") return;
+    try {
+      const { pending } = await tauriExtensionStatus();
+      if (pending && unlocked.value) pairRequest.value = pending;
+    } catch {
+      /* no browser support on this platform */
+    }
+  }
+
+  async function decidePair(allow: boolean) {
+    const request = pairRequest.value;
+    if (!request) return;
+    pairRequest.value = null;
+    if (mode === "tauri") await tauriExtensionPairDecide(request.code, allow);
+    else if (allow) demoBrowsers = [...demoBrowsers, request.browser];
+  }
+
   return {
+    biometric,
+    refreshBiometric,
+    enableBiometric,
+    disableBiometric,
+    unlockWithBiometric,
+    resetSession,
+    passwordHealth,
+    autoBackupStatus,
+    setAutoBackup,
+    pickBackupFolder,
+    pairRequest,
+    extensionStatus,
+    connectExtension,
+    disconnectExtension,
+    checkPendingPair,
+    decidePair,
     mode,
     isTauriMode: mode === "tauri",
     exists,

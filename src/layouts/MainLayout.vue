@@ -11,12 +11,14 @@ import {
   Plus,
   Menu,
   X,
+  HeartPulse,
 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import ItemEditor from "@/components/ItemEditor.vue";
 import ImportModal from "@/components/ImportModal.vue";
 import GroupEditor from "@/components/GroupEditor.vue";
 import SidebarFilters from "@/components/SidebarFilters.vue";
+import QuickSearch from "@/components/QuickSearch.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { modShortcut, useShortcuts } from "@/lib/shortcuts";
@@ -36,6 +38,10 @@ const pages = [
   { name: "generator", label: "Generator", short: "Generate", icon: KeyRound },
   { name: "settings", label: "Settings", short: "Settings", icon: Settings },
 ];
+
+// The bottom bar keeps four items; on phones Health is in the drawer and Settings.
+const health = { name: "health", label: "Health", short: "Health", icon: HeartPulse };
+const sidebarPages = [...pages.slice(0, -1), health, ...pages.slice(-1)];
 
 function showFilter(value: string) {
   ui.filter = value;
@@ -102,7 +108,7 @@ watch(
       </div>
 
       <nav class="space-y-1" aria-label="Main">
-        <RouterLink v-for="p in pages" :key="p.name" :to="{ name: p.name }" class="nav-row" :class="{ 'nav-row-active': route.name === p.name }">
+        <RouterLink v-for="p in sidebarPages" :key="p.name" :to="{ name: p.name }" class="nav-row" :class="{ 'nav-row-active': route.name === p.name }">
           <component :is="p.icon" class="h-4.5 w-4.5" /> {{ p.label }}
         </RouterLink>
       </nav>
@@ -182,6 +188,9 @@ watch(
           </div>
           <div class="min-h-0 flex-1 space-y-1 overflow-y-auto">
             <SidebarFilters active-class="nav-row-active" show-active @select="showFilter" @edit="editGroup" />
+            <RouterLink :to="{ name: health.name }" class="nav-row" :class="{ 'nav-row-active': route.name === health.name }" @click="mobileNavOpen = false">
+              <HeartPulse class="h-4 w-4 shrink-0" /> Password health
+            </RouterLink>
           </div>
           <button class="nav-row mt-2 w-full" @click="onLock">
             <Lock class="h-4 w-4" /> Lock
@@ -191,6 +200,7 @@ watch(
     </Transition>
 
     <ImportModal v-if="ui.importOpen" @close="ui.importOpen = false" />
+    <QuickSearch v-if="ui.quickSearchOpen" />
 
     <!-- Global item editor -->
     <ItemEditor

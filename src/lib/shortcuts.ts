@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted } from "vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { isDialogOpen } from "@/lib/useDialog";
+import { isMobile } from "@/lib/api";
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -13,6 +14,8 @@ export const SHORTCUTS = [
   { keys: modShortcut("N"), label: "New password" },
   { keys: modShortcut("L"), label: "Lock the vault" },
   { keys: modShortcut("K"), label: "Search" },
+  { keys: modShortcut("P"), label: "Quick search" },
+  ...(isMobile ? [] : [{ keys: isMac ? "⌘⇧Space" : "Ctrl+Shift+Space", label: "Quick search from anywhere" }]),
   { keys: "↑ / ↓", label: "Move through the vault list" },
   { keys: "Enter", label: "Copy the selected password" },
 ];
@@ -45,6 +48,12 @@ export function useShortcuts() {
   const ui = useUiStore();
 
   function onKeydown(e: KeyboardEvent) {
+    // Handled even over a dialog, so the webview never opens its print sheet.
+    if (vault.unlocked && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      if (!e.repeat) ui.openQuickSearch();
+      return;
+    }
     if (!vault.unlocked || isDialogOpen() || e.defaultPrevented || e.altKey || e.shiftKey) return;
     const target = e.target as HTMLElement;
 

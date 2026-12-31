@@ -4,6 +4,7 @@ import App from "./App.vue";
 import router from "./router";
 import { useSettingsStore } from "./stores/settings";
 import { useVaultStore } from "./stores/vault";
+import { listenToBackend } from "./lib/backendEvents";
 import "./assets/main.css";
 
 const app = createApp(App);
@@ -16,6 +17,7 @@ useSettingsStore(pinia);
 
 const vault = useVaultStore(pinia);
 void vault.refreshStatus();
+listenToBackend(router);
 
 // --- Auto-lock on inactivity (main window) ---
 // Compared against the wall clock on a short interval: a single long

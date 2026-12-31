@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { setClipboardClearSeconds } from "@/lib/clipboard";
+import { isTauri, tauriSetCloseToTray } from "@/lib/api";
 
 const STORAGE_KEY = "clauth.settings.v1";
 
@@ -11,9 +12,11 @@ interface Settings {
   clipboardClearSeconds: number;
   /** Order of the vault list. */
   sort: "name" | "updated";
+  /** Keep running in the menu bar / tray when the window is closed. */
+  closeToTray: boolean;
 }
 
-const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name" };
+const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name", closeToTray: false };
 
 function load(): Settings {
   try {
@@ -31,10 +34,21 @@ export const useSettingsStore = defineStore("settings", () => {
   const clipboardClearSeconds = ref(initial.clipboardClearSeconds);
   const sort = ref<Settings["sort"]>(initial.sort);
 
+  const closeToTray = ref(initial.closeToTray);
+
   setClipboardClearSeconds(clipboardClearSeconds.value);
 
+  // The backend starts with it off, so apply the stored choice right away.
   watch(
-    [autoLockMinutes, clipboardClearSeconds, sort],
+    closeToTray,
+    (enabled) => {
+      if (isTauri) void tauriSetCloseToTray(enabled).catch(() => {});
+    },
+    { immediate: true },
+  );
+
+  watch(
+    [autoLockMinutes, clipboardClearSeconds, sort, closeToTray],
     () => {
       try {
         localStorage.setItem(
@@ -43,6 +57,7 @@ export const useSettingsStore = defineStore("settings", () => {
             autoLockMinutes: autoLockMinutes.value,
             clipboardClearSeconds: clipboardClearSeconds.value,
             sort: sort.value,
+            closeToTray: closeToTray.value,
           }),
         );
       } catch {
@@ -53,5 +68,5 @@ export const useSettingsStore = defineStore("settings", () => {
     { immediate: true },
   );
 
-  return { autoLockMinutes, clipboardClearSeconds, sort };
+  return { autoLockMinutes, clipboardClearSeconds, sort, closeToTray };
 });

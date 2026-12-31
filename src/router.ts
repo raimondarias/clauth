@@ -5,6 +5,7 @@ import VaultView from "@/views/VaultView.vue";
 import AuthenticatorView from "@/views/AuthenticatorView.vue";
 import GeneratorView from "@/views/GeneratorView.vue";
 import SettingsView from "@/views/SettingsView.vue";
+import HealthView from "@/views/HealthView.vue";
 import MainLayout from "@/layouts/MainLayout.vue";
 
 const router = createRouter({
@@ -19,6 +20,7 @@ const router = createRouter({
         { path: "vault", name: "vault", component: VaultView },
         { path: "authenticator", name: "authenticator", component: AuthenticatorView },
         { path: "generator", name: "generator", component: GeneratorView },
+        { path: "health", name: "health", component: HealthView },
         { path: "settings", name: "settings", component: SettingsView },
       ],
     },

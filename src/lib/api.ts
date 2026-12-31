@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AutoBackupStatus,
+  BiometricStatus,
+  ExtensionStatus,
   Group,
+  HealthReport,
   PasswordOptions,
   RevealResult,
   TotpConfig,
@@ -11,6 +15,9 @@ import type {
 
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Phones and tablets have no tray, global shortcut or browser extension. */
+export const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
 
 // ---------- snake_case mapping for the Rust commands ----------
 
@@ -248,4 +255,52 @@ export async function tauriImportFile(source: string, passphrase?: string): Prom
 
 export async function tauriImportTotpText(text: string): Promise<ImportResult> {
   return invoke<ImportResult>("import_totp_text_cmd", { text });
+}
+
+export async function tauriBiometricStatus(): Promise<BiometricStatus> {
+  return invoke<BiometricStatus>("biometric_status");
+}
+
+export async function tauriBiometricEnable(password: string): Promise<void> {
+  await invoke("biometric_enable", { password });
+}
+
+export async function tauriBiometricDisable(): Promise<void> {
+  await invoke("biometric_disable");
+}
+
+export async function tauriUnlockBiometric(): Promise<void> {
+  await invoke("vault_unlock_biometric");
+}
+
+export async function tauriPasswordHealth(): Promise<HealthReport> {
+  return invoke<HealthReport>("password_health");
+}
+
+export async function tauriAutoBackupStatus(): Promise<AutoBackupStatus> {
+  return invoke<AutoBackupStatus>("auto_backup_status");
+}
+
+export async function tauriAutoBackupSet(folder: string | null): Promise<AutoBackupStatus> {
+  return invoke<AutoBackupStatus>("auto_backup_set", { folder });
+}
+
+export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {
+  await invoke("set_close_to_tray", { enabled });
+}
+
+export async function tauriExtensionStatus(): Promise<ExtensionStatus> {
+  return invoke<ExtensionStatus>("extension_status");
+}
+
+export async function tauriExtensionConnect(): Promise<string[]> {
+  return invoke<string[]>("extension_connect");
+}
+
+export async function tauriExtensionDisconnect(): Promise<void> {
+  await invoke("extension_disconnect");
+}
+
+export async function tauriExtensionPairDecide(code: string, allow: boolean): Promise<void> {
+  await invoke("extension_pair_decide", { code, allow });
 }
