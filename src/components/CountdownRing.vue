@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { computed } from "vue";
+
+const props = withDefaults(defineProps<{ remaining: number; period: number; size?: number }>(), { size: 34 });
+
+const LENGTH = 2 * Math.PI * 15;
+// Aim one second ahead and let the transition get there, so the ring never steps.
+const offset = computed(() => LENGTH * (1 - Math.max(props.remaining - 1, 0) / (props.period || 30)));
+const urgent = computed(() => props.remaining <= 5);
+</script>
+
+<template>
+  <span
+    class="relative inline-flex shrink-0 items-center justify-center"
+    :style="{ width: `${size}px`, height: `${size}px` }"
+    role="img"
+    :aria-label="`New code in ${remaining} seconds`"
+  >
+    <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90">
+      <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-width="3" class="text-panel-3" />
+      <circle
+        cx="18"
+        cy="18"
+        r="15"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+        :stroke-dasharray="LENGTH"
+        :stroke-dashoffset="offset"
+        :class="urgent ? 'text-amber2' : 'text-accent-2'"
+        :style="{ transition: remaining >= period ? 'none' : 'stroke-dashoffset 1s linear, color 0.3s' }"
+      />
+    </svg>
+    <span class="absolute text-[10px] font-medium tabular-nums" :class="urgent ? 'text-amber2' : 'text-zinc-400'">{{ remaining }}</span>
+  </span>
+</template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Lock, Loader2, ShieldCheck, Fingerprint, TriangleAlert } from "lucide-vue-next";
+import { Loader2 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
@@ -61,107 +61,77 @@ async function onSubmit() {
 </script>
 
 <template>
-  <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-ink px-4 py-10">
-    <!-- Ambient glow -->
-    <div class="pointer-events-none absolute -top-40 left-1/2 h-96 w-[42rem] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl" aria-hidden="true" />
+  <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-ink px-5 py-10">
+    <div class="pointer-events-none absolute -top-48 left-1/2 h-96 w-[40rem] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl" aria-hidden="true" />
 
-    <div class="anim-pop relative w-full max-w-md">
-      <div class="mb-8 flex flex-col items-center gap-3 text-center">
-        <Logo :size="44" :show-wordmark="false" />
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight text-zinc-50">Clauth</h1>
-          <p class="mt-1 text-sm text-zinc-400">Passwords &amp; 2FA in one encrypted vault.</p>
-        </div>
+    <div class="anim-pop relative w-full max-w-sm">
+      <div class="mb-8 flex flex-col items-center text-center">
+        <Logo :size="60" :show-wordmark="false" />
+        <h1 class="mt-5 text-2xl font-semibold tracking-tight text-zinc-50">
+          {{ vault.loading ? "Clauth" : isCreate ? "Welcome to Clauth" : mode === "recovery" ? "Use your recovery code" : "Welcome back" }}
+        </h1>
+        <p v-if="!vault.loading" class="mt-2 text-sm leading-relaxed text-zinc-400">
+          {{
+            isCreate
+              ? "Choose one strong password. It locks everything, and nobody can reset it for you."
+              : mode === "recovery"
+                ? "You will choose a new password next."
+                : "Enter your password to open your vault."
+          }}
+        </p>
       </div>
 
       <div v-if="vault.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400">
-        <Loader2 class="h-4 w-4 animate-spin" /> Loading vault…
+        <Loader2 class="h-4 w-4 animate-spin" /> Loading…
       </div>
 
-      <form v-else class="rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/40" @submit.prevent="onSubmit">
-        <h2 class="text-base font-semibold text-zinc-50">
-          {{ isCreate ? "Create your vault" : mode === "recovery" ? "Unlock with recovery code" : "Unlock your vault" }}
-        </h2>
-        <p class="mt-1 text-sm text-zinc-500">
-          {{
-            isCreate
-              ? "One password for everything. No account, no way back without it."
-              : mode === "recovery"
-                ? "Enter your recovery code. You will set a new password next."
-                : "Decrypted on this device only."
-          }}
-        </p>
+      <form v-else class="space-y-4" @submit.prevent="onSubmit">
+        <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
 
-        <p v-if="error" class="mt-4 rounded-lg border border-rose2/30 bg-rose2/10 px-3 py-2.5 text-sm text-rose2">{{ error }}</p>
-
-        <div class="mt-5 space-y-4">
-          <template v-if="isCreate || mode === 'unlock'">
+        <template v-if="isCreate || mode === 'unlock'">
+          <div>
             <PasswordField
               v-model="password"
-              :label="isCreate ? 'Master password' : 'Master password'"
-              placeholder="Master password"
-              autocomplete="current-password"
-              :hint="isCreate ? 'A passphrase works best, e.g. correct-horse-battery-staple.' : undefined"
+              :label="isCreate ? 'Master password' : undefined"
+              :placeholder="isCreate ? 'At least 12 characters' : 'Master password'"
+              :autocomplete="isCreate ? 'new-password' : 'current-password'"
+              :hint="isCreate && !password ? 'A few random words are easy to remember and hard to guess.' : undefined"
             />
-            <StrengthMeter v-if="isCreate" :password="password" show-checks />
-            <div v-if="isCreate">
-              <PasswordField v-model="confirm" label="Confirm master password" placeholder="Repeat it exactly" autocomplete="new-password" />
-            </div>
-          </template>
-
-          <div v-else>
-            <label class="field-label" for="recovery-input">Recovery code</label>
-            <textarea
-              id="recovery-input"
-              v-model="recoveryInput"
-              rows="3"
-              class="field field-mono tracking-wider"
-              placeholder="XXXX-XXXX-XXXX-…"
-              autocomplete="off"
-              spellcheck="false"
-            />
+            <StrengthMeter v-if="isCreate" class="mt-2" :password="password" :min="MIN_MASTER_PASSWORD_LENGTH" />
           </div>
+          <PasswordField v-if="isCreate" v-model="confirm" label="Repeat it" autocomplete="new-password" />
+        </template>
+
+        <div v-else>
+          <label class="field-label" for="recovery-input">Recovery code</label>
+          <textarea
+            id="recovery-input"
+            v-model="recoveryInput"
+            rows="3"
+            class="field field-mono tracking-wider"
+            placeholder="XXXX-XXXX-XXXX-…"
+            autocomplete="off"
+            spellcheck="false"
+          />
         </div>
 
-        <button
-          type="submit"
-          class="btn btn-primary mt-6 w-full rounded-xl px-4 py-3 shadow-lg shadow-accent/25"
-          :disabled="!canSubmit"
-        >
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!canSubmit">
           <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" />
-          <Lock v-else class="h-4 w-4" />
-          <template v-if="vault.busy">{{ isCreate ? "Creating vault…" : "Unlocking…" }}</template>
-          <template v-else>{{ isCreate ? "Create vault" : mode === "recovery" ? "Unlock with recovery code" : "Unlock" }}</template>
+          <template v-if="vault.busy">{{ isCreate ? "Creating…" : "Unlocking…" }}</template>
+          <template v-else>{{ isCreate ? "Create vault" : "Unlock" }}</template>
         </button>
 
-        <div v-if="!isCreate" class="mt-4 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            class="text-sm text-accent-2 transition-colors duration-150 hover:text-white"
-            @click="mode = mode === 'unlock' ? 'recovery' : 'unlock'; error = ''"
-          >
-            {{ mode === "unlock" ? "Use recovery code" : "Use master password" }}
-          </button>
-          <button
-            type="button"
-            disabled
-            title="Fingerprint unlock. Coming soon."
-            class="flex items-center gap-1.5 text-sm text-zinc-500"
-          >
-            <Fingerprint class="h-4 w-4" /> Biometrics
-          </button>
-        </div>
-
-        <p v-if="vault.mode === 'demo'" class="mt-5 flex gap-2 rounded-lg border border-amber2/30 bg-amber2/10 px-3 py-2.5 text-xs text-amber2">
-          <TriangleAlert class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Demo mode. Sample data only.
-        </p>
+        <button
+          v-if="!isCreate"
+          type="button"
+          class="btn btn-ghost w-full text-zinc-400"
+          @click="mode = mode === 'unlock' ? 'recovery' : 'unlock'; error = ''"
+        >
+          {{ mode === "unlock" ? "Forgot your password?" : "Use my password" }}
+        </button>
       </form>
 
-      <p class="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-600">
-        <ShieldCheck class="h-3.5 w-3.5" />
-        Encrypted before it touches disk or cloud.
-      </p>
+      <p v-if="vault.mode === 'demo'" class="mt-6 text-center text-xs text-amber2">Demo mode. Sample data only.</p>
     </div>
   </div>
 </template>

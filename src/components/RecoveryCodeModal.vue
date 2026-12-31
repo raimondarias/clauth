@@ -33,12 +33,12 @@ async function save() {
     <div
       v-if="vault.recoveryCode"
       ref="dialog"
-      class="fixed inset-0 z-[70] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      class="overlay z-[70]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="recovery-title"
     >
-      <div class="modal-card w-full max-w-md rounded-t-2xl border border-line-2 bg-panel p-6 shadow-pop sm:rounded-2xl">
+      <div class="modal-card sheet max-h-[94dvh] w-full max-w-md overflow-y-auto p-6">
         <div class="flex items-start gap-3">
           <span class="rounded-xl bg-amber2/15 p-2.5 text-amber2"><KeyRound class="h-5 w-5" /></span>
           <div>
@@ -49,7 +49,7 @@ async function save() {
           </div>
         </div>
 
-        <div class="mt-4 rounded-xl border border-line bg-panel-2 px-4 py-3.5">
+        <div class="mt-4 rounded-xl bg-panel-2 px-4 py-3.5 shadow-surface">
           <p class="font-mono text-[13px] leading-relaxed break-all text-zinc-100 select-all">{{ vault.recoveryCode }}</p>
         </div>
 

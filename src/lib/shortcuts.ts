@@ -10,11 +10,11 @@ export function modShortcut(key: string): string {
 }
 
 export const SHORTCUTS = [
-  { keys: modShortcut("N"), label: "New login" },
+  { keys: modShortcut("N"), label: "New password" },
   { keys: modShortcut("L"), label: "Lock the vault" },
   { keys: modShortcut("K"), label: "Search" },
   { keys: "↑ / ↓", label: "Move through the vault list" },
-  { keys: "Enter", label: "Copy the selected login's password" },
+  { keys: "Enter", label: "Copy the selected password" },
 ];
 
 interface ListActions {

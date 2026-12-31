@@ -2,11 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   KeyRound,
-  FileText,
-  CreditCard,
   ShieldCheck,
   Star,
-  Copy,
   Eye,
   EyeOff,
   Pencil,
@@ -17,9 +14,12 @@ import {
   SearchX,
   ChevronLeft,
   Plus,
-  Clock,
 } from "lucide-vue-next";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import CopyGlyph from "@/components/CopyGlyph.vue";
+import CountdownRing from "@/components/CountdownRing.vue";
+import FieldRow from "@/components/FieldRow.vue";
+import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { useSettingsStore } from "@/stores/settings";
@@ -27,6 +27,8 @@ import { useVaultListShortcuts } from "@/lib/shortcuts";
 import { copyText } from "@/lib/clipboard";
 import { openWebsite } from "@/lib/openUrl";
 import { toast } from "@/lib/toast";
+import { useCopied } from "@/lib/useCopied";
+import { formatCardNumber, formatCode } from "@/lib/format";
 import type { ItemKind, RevealResult, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
@@ -88,9 +90,10 @@ const selected = computed<VaultItem | null>(
   () => filtered.value.find((i) => i.id === selectedId.value) ?? filtered.value[0] ?? null,
 );
 
+// A null id shows the first item on desktop and the list on small screens.
 watch(filtered, (list) => {
-  if (!list.some((i) => i.id === selectedId.value)) {
-    selectedId.value = list[0]?.id ?? null;
+  if (selectedId.value && !list.some((i) => i.id === selectedId.value)) {
+    selectedId.value = null;
   }
 });
 
@@ -101,21 +104,13 @@ watch(
   },
 );
 
-const kindMeta: Record<ItemKind, { label: string; bg: string; text: string }> = {
-  login: { label: "Login", bg: "bg-accent-soft", text: "text-accent-2" },
-  totp: { label: "2FA", bg: "bg-mint/10", text: "text-mint" },
-  card: { label: "Card", bg: "bg-amber2/10", text: "text-amber2" },
-  note: { label: "Note", bg: "bg-zinc-500/15", text: "text-zinc-400" },
-};
-
-function kindIcon(kind: ItemKind) {
-  return kind === "login" ? KeyRound : kind === "card" ? CreditCard : kind === "totp" ? ShieldCheck : FileText;
-}
+const KIND_LABELS: Record<ItemKind, string> = { login: "Password", totp: "2FA code", card: "Card", note: "Note" };
+const { copied: codeCopied, run: runCopy } = useCopied();
 
 function subtitle(item: VaultItem): string {
   if (item.kind === "card") return item.cardNumber ? `•••• ${item.cardNumber.slice(-4)}` : "Payment card";
   if (item.totp?.issuer || item.totp?.account) return item.totp.account || item.totp.issuer;
-  return item.username ?? item.url ?? kindMeta[item.kind].label;
+  return item.username ?? item.url ?? KIND_LABELS[item.kind];
 }
 
 function formatDate(unix: number): string {
@@ -172,35 +167,24 @@ async function toggleReveal(field: keyof typeof shown.value) {
   if (selected.value === item) shown.value[field] = !shown.value[field];
 }
 
-function groupDigits(value: string): string {
-  return value.replace(/\s+/g, "").replace(/(.{4})(?=.)/g, "$1 ");
-}
-
 function maskedCardNumber(item: VaultItem): string {
   // The last four are known only once the secrets have crossed (or in demo mode).
   const number = (secrets.value?.cardNumber ?? item.cardNumber ?? "").replace(/\s+/g, "");
   return `•••• •••• •••• ${number.slice(-4) || "••••"}`;
 }
 
-async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "cardCvc" | "url" | "username") {
-  if (field === "username") {
-    if (item.username) await copyText(item.username, "Username copied");
-    return;
-  }
-  if (field === "url") {
-    if (item.url) await copyText(item.url, "URL copied");
-    return;
-  }
+async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "cardCvc"): Promise<boolean> {
   const r = await loadSecrets(item);
-  if (!r) return;
+  if (!r) return false;
   if (field === "password") {
-    if (r.password) await copyText(r.password, "Password copied");
-    else toast("No password stored", "error");
+    if (r.password) return copyText(r.password, "Password copied");
+    toast("No password stored", "error");
   } else if (field === "cardNumber" && r.cardNumber) {
-    await copyText(r.cardNumber, "Card number copied");
+    return copyText(r.cardNumber, "Card number copied");
   } else if (field === "cardCvc" && r.cardCvc) {
-    await copyText(r.cardCvc, "CVC copied");
+    return copyText(r.cardCvc, "CVC copied");
   }
+  return false;
 }
 
 function moveSelection(delta: 1 | -1) {
@@ -212,7 +196,8 @@ function moveSelection(delta: 1 | -1) {
   // A focused row button would swallow Enter and reselect the old item.
   const active = document.activeElement as HTMLElement | null;
   if (active && listEl.value?.contains(active)) active.blur();
-  void nextTick(() => listEl.value?.children[index]?.scrollIntoView({ block: "nearest" }));
+  const id = list[index].id;
+  void nextTick(() => listEl.value?.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
 }
 
 useVaultListShortcuts({
@@ -247,210 +232,204 @@ async function onEmptyTrash() {
   }
 }
 
-function formatTotp(code: string): string {
-  return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
-}
 </script>
 
 <template>
   <div class="flex h-full min-h-0">
     <!-- List -->
     <section
-      class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-panel/40 md:w-[340px]"
+      class="flex min-h-0 w-full shrink-0 flex-col md:w-[320px] md:border-r md:border-line"
       :class="selected && selectedId ? 'hidden md:flex' : 'flex'"
       aria-label="Vault items"
     >
-      <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <h2 class="flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold text-zinc-100">
-          <span class="truncate">{{ listTitle }}</span>
-          <span class="font-normal text-zinc-500">{{ filtered.length }}</span>
-        </h2>
-        <select v-model="settings.sort" class="field select w-auto py-1.5 text-xs" aria-label="Sort by">
-          <option value="name">Name</option>
-          <option value="updated">Recently updated</option>
-        </select>
+      <div class="flex items-center gap-2 px-5 pt-1 pb-2">
+        <h2 class="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-zinc-50">{{ listTitle }}</h2>
         <button v-if="inTrash && trashCount" class="btn btn-danger-ghost btn-sm" @click="confirmEmptyTrash = true">Empty trash</button>
-        <button v-if="!inTrash" class="text-xs text-accent-2 hover:text-white sm:hidden" @click="ui.openEditor({ item: null, kind: 'login' })">+ New</button>
+        <select
+          v-if="filtered.length > 1"
+          v-model="settings.sort"
+          class="select cursor-pointer rounded-lg border border-transparent bg-transparent py-1 pl-2 text-xs text-zinc-500 outline-none hover:text-zinc-200"
+          aria-label="Sort by"
+        >
+          <option value="name">A to Z</option>
+          <option value="updated">Recent</option>
+        </select>
       </div>
 
-      <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <SearchX v-if="ui.query" class="h-8 w-8 text-zinc-600" />
-        <p class="text-sm text-zinc-400">
-          {{ ui.query ? `No results for “${ui.query}”.` : inTrash ? "Trash is empty." : "Vault is empty." }}
+      <div v-if="filtered.length === 0" class="flex flex-1 flex-col items-center justify-center gap-3 px-8 pb-10 text-center md:hidden">
+        <p class="text-base font-medium text-zinc-200">
+          {{ ui.query ? "Nothing found" : inTrash ? "Trash is empty" : "Nothing here yet" }}
         </p>
-        <p v-if="!ui.query && !inTrash" class="text-xs text-zinc-600">Add a login, card, note or 2FA code.</p>
-        <button
-          v-if="!ui.query && !inTrash"
-          class="btn btn-primary mt-1"
-          @click="ui.openEditor({ item: null, kind: 'login' })"
-        >
-          <Plus class="h-4 w-4" /> Add item
+        <p class="text-sm text-zinc-500">
+          {{ ui.query ? `No match for “${ui.query}”.` : inTrash ? "Deleted items wait here first." : "Add your first password, code or card." }}
+        </p>
+        <button v-if="!ui.query && !inTrash" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null })">
+          <Plus class="h-4 w-4" /> Add something
         </button>
       </div>
 
-      <ul v-else ref="listEl" class="min-h-0 flex-1 overflow-y-auto p-2">
-        <li v-for="item in filtered" :key="item.id">
-          <button
-            class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ease-out active:scale-[0.99]"
-            :class="selected?.id === item.id ? 'bg-panel-3 shadow-lift' : 'hover:bg-panel-2'"
-            @click="selectedId = item.id"
-          >
-            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" :class="kindMeta[item.kind].bg">
-              <component :is="kindIcon(item.kind)" class="h-5 w-5" :class="kindMeta[item.kind].text" />
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-1.5">
-                <span class="truncate text-sm font-medium text-zinc-100">{{ item.title }}</span>
-                <Star v-if="item.favorite" class="h-3.5 w-3.5 shrink-0 fill-amber2 text-amber2" />
+      <div v-show="filtered.length" ref="listEl" class="min-h-0 flex-1 overflow-y-auto">
+        <TransitionGroup tag="ul" name="list" class="relative space-y-1 px-2 pb-4">
+          <li v-for="item in filtered" :key="item.id" :data-id="item.id">
+            <button
+              class="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left -outline-offset-2 transition-all duration-150 ease-soft active:scale-[0.99]"
+              :class="selected?.id === item.id ? 'md:bg-panel-2 md:shadow-surface' : 'hover:bg-panel'"
+              @click="selectedId = item.id"
+            >
+              <ItemAvatar :title="item.title" :kind="item.kind" />
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-1.5">
+                  <span class="truncate text-[15px] font-medium text-zinc-100">{{ item.title }}</span>
+                  <Star v-if="item.favorite" class="h-3 w-3 shrink-0 fill-amber2 text-amber2" />
+                </span>
+                <span class="block truncate text-[13px] text-zinc-500">{{ subtitle(item) }}</span>
               </span>
-              <span class="block truncate text-xs text-zinc-500">{{ subtitle(item) }}</span>
-            </span>
-            <ShieldCheck v-if="item.hasTotp && item.kind !== 'totp'" class="h-3.5 w-3.5 shrink-0 text-mint" aria-label="Has 2FA" />
-          </button>
-        </li>
-      </ul>
+              <ShieldCheck v-if="item.hasTotp && item.kind !== 'totp'" class="h-4 w-4 shrink-0 text-zinc-600" aria-label="Has 2FA" />
+            </button>
+          </li>
+        </TransitionGroup>
+      </div>
     </section>
 
     <!-- Detail -->
     <section class="min-h-0 min-w-0 flex-1 overflow-y-auto" :class="selectedId ? 'block' : 'hidden md:block'" aria-label="Item details">
-      <div v-if="!selected" class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-        <KeyRound class="h-10 w-10 text-zinc-700" />
-        <p class="text-sm text-zinc-500">Select an item.</p>
+      <div v-if="!selected" class="anim-fade flex h-full flex-col items-center justify-center gap-3 px-8 pb-16 text-center">
+        <span class="mb-1 flex h-16 w-16 items-center justify-center rounded-2xl bg-panel text-accent-2 shadow-surface">
+          <SearchX v-if="ui.query" class="h-7 w-7" />
+          <Trash2 v-else-if="inTrash" class="h-7 w-7" />
+          <KeyRound v-else class="h-7 w-7" />
+        </span>
+        <p class="text-lg font-semibold text-zinc-100">
+          {{ ui.query ? "Nothing found" : inTrash ? "Trash is empty" : "Nothing here yet" }}
+        </p>
+        <p class="max-w-xs text-sm text-zinc-500">
+          {{ ui.query ? `No match for “${ui.query}”.` : inTrash ? "Deleted items wait here first." : "Add your first password, code or card." }}
+        </p>
+        <button v-if="!ui.query && !inTrash" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null })">
+          <Plus class="h-4 w-4" /> Add something
+        </button>
       </div>
 
-      <div v-else class="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-6">
-        <button class="mb-3 flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-100 md:hidden" @click="selectedId = null">
-          <ChevronLeft class="h-4 w-4" /> Back to list
+      <div v-else :key="selected.id" class="anim-fade mx-auto max-w-xl px-4 pt-2 pb-8 sm:px-8 sm:pt-6">
+        <button class="btn btn-ghost btn-sm mb-4 -ml-2 md:hidden" @click="selectedId = null">
+          <ChevronLeft class="h-4 w-4" /> Back
         </button>
 
-        <div class="flex items-start gap-3.5">
-          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" :class="kindMeta[selected.kind].bg">
-            <component :is="kindIcon(selected.kind)" class="h-6 w-6" :class="kindMeta[selected.kind].text" />
-          </span>
+        <div class="flex items-center gap-4">
+          <ItemAvatar :title="selected.title" :kind="selected.kind" size="lg" />
           <div class="min-w-0 flex-1">
-            <h2 class="truncate text-xl font-semibold tracking-tight text-zinc-50">{{ selected.title }}</h2>
-            <p class="mt-0.5 truncate text-sm text-zinc-500">{{ subtitle(selected) }}</p>
+            <h2 class="truncate text-2xl font-semibold tracking-tight text-zinc-50">{{ selected.title }}</h2>
+            <p class="truncate text-sm text-zinc-500">{{ KIND_LABELS[selected.kind] }}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-1">
-            <button class="icon-btn" :title="selected.favorite ? 'Favorite' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
-              <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
-            </button>
-            <button v-if="!selected.deletedAt" class="icon-btn" title="Edit" @click="ui.openEditor({ item: selected })">
-              <Pencil class="h-4.5 w-4.5" />
-            </button>
-          </div>
+          <button class="icon-btn" :title="selected.favorite ? 'Remove from favorites' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
+            <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
+          </button>
+          <button v-if="!selected.deletedAt" class="btn btn-secondary btn-sm" title="Edit" @click="ui.openEditor({ item: selected })">
+            <Pencil class="h-3.5 w-3.5" /> Edit
+          </button>
         </div>
 
-        <div v-if="selected.deletedAt" class="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber2/30 bg-amber2/10 px-4 py-3 text-sm text-amber2">
-          <Trash2 class="h-4 w-4" /> In trash.
+        <div v-if="selected.deletedAt" class="mt-5 flex flex-wrap items-center gap-2 rounded-2xl bg-amber2/10 px-4 py-3 text-sm text-amber2">
+          <Trash2 class="h-4 w-4" /> In trash
           <button class="btn btn-secondary btn-sm ml-auto" @click="vault.restoreItem(selected.id)">
             <RotateCcw class="h-3.5 w-3.5" /> Restore
           </button>
         </div>
 
-        <!-- Fields -->
-        <dl class="mt-6 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-          <div v-if="selected.username" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Username</dt>
-            <dd class="min-w-0 flex-1 truncate text-sm text-zinc-100">{{ selected.username }}</dd>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'username')"><Copy class="h-4 w-4" /></button>
-          </div>
+        <!-- One-time code -->
+        <button
+          v-if="selected.hasTotp || selected.kind === 'totp'"
+          type="button"
+          class="lift panel mt-6 flex w-full items-center gap-4 px-5 py-4 text-left"
+          title="Copy code"
+          @click="totpDisplay && runCopy('code', () => copyText(totpDisplay!.code, 'Code copied'))"
+        >
+          <span class="min-w-0 flex-1">
+            <span class="block text-xs" :class="codeCopied ? 'text-mint' : 'text-zinc-500'">{{ codeCopied ? "Copied" : "2FA code" }}</span>
+            <span class="totp-digit mt-0.5 block font-mono text-3xl font-semibold text-zinc-50">
+              {{ totpDisplay ? formatCode(totpDisplay.code) : "••• •••" }}
+            </span>
+          </span>
+          <CountdownRing v-if="totpDisplay" :remaining="totpDisplay.remainingSecs" :period="totpDisplay.period" />
+          <CopyGlyph :copied="!!codeCopied" class="text-zinc-500" />
+        </button>
 
-          <div v-if="selected.hasPassword && selected.kind === 'login'" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Password</dt>
-            <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">
-              {{ shown.password && secrets?.password ? secrets.password : "••••••••••••" }}
-            </dd>
+        <!-- Fields -->
+        <div
+          v-if="selected.username || selected.url || selected.kind === 'card' || (selected.hasPassword && selected.kind === 'login')"
+          class="panel mt-4 divide-y divide-line overflow-hidden"
+        >
+          <FieldRow
+            v-if="selected.username"
+            label="Username"
+            :value="selected.username"
+            :copy="() => copyText(selected!.username!, 'Username copied')"
+          />
+          <FieldRow
+            v-if="selected.hasPassword && selected.kind === 'login'"
+            label="Password"
+            mono
+            :value="shown.password && secrets?.password ? secrets.password : '••••••••••••'"
+            :copy="() => copySecret(selected!, 'password')"
+          >
             <button class="icon-btn" :title="shown.password ? 'Hide password' : 'Reveal password'" @click="toggleReveal('password')">
               <EyeOff v-if="shown.password" class="h-4 w-4" />
               <Eye v-else class="h-4 w-4" />
             </button>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'password')"><Copy class="h-4 w-4" /></button>
-          </div>
-
-          <div v-if="selected.url" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Website</dt>
-            <dd class="min-w-0 flex-1 truncate text-sm text-accent-2">{{ selected.url }}</dd>
-            <button class="icon-btn" title="Open" @click="openWebsite(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
-            <button class="icon-btn" title="Copy" @click="copySecret(selected, 'url')"><Copy class="h-4 w-4" /></button>
-          </div>
+          </FieldRow>
 
           <template v-if="selected.kind === 'card'">
-            <div v-if="selected.cardholderName" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Name</dt>
-              <dd class="min-w-0 flex-1 truncate text-sm text-zinc-100">{{ selected.cardholderName }}</dd>
-            </div>
-            <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Number</dt>
-              <dd class="min-w-0 flex-1 font-mono text-sm break-words text-zinc-100">
-                {{ shown.cardNumber && secrets?.cardNumber ? groupDigits(secrets.cardNumber) : maskedCardNumber(selected) }}
-              </dd>
+            <FieldRow v-if="selected.cardholderName" label="Name on card" :value="selected.cardholderName" />
+            <FieldRow
+              v-if="selected.hasPassword"
+              label="Card number"
+              mono
+              :value="shown.cardNumber && secrets?.cardNumber ? formatCardNumber(secrets.cardNumber) : maskedCardNumber(selected)"
+              :copy="() => copySecret(selected!, 'cardNumber')"
+            >
               <button class="icon-btn" :title="shown.cardNumber ? 'Hide card number' : 'Reveal card number'" @click="toggleReveal('cardNumber')">
                 <EyeOff v-if="shown.cardNumber" class="h-4 w-4" />
                 <Eye v-else class="h-4 w-4" />
               </button>
-              <button class="icon-btn" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
-            </div>
-            <div v-if="selected.cardExpiry" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Expiry</dt>
-              <dd class="flex-1 font-mono text-sm text-zinc-100">{{ selected.cardExpiry }}</dd>
-            </div>
-            <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">CVC</dt>
-              <dd class="min-w-0 flex-1 font-mono text-sm break-all text-zinc-100">{{ shown.cardCvc && secrets?.cardCvc ? secrets.cardCvc : "•••" }}</dd>
+            </FieldRow>
+            <FieldRow v-if="selected.cardExpiry" label="Expiry" mono :value="selected.cardExpiry" />
+            <FieldRow
+              v-if="selected.hasPassword"
+              label="CVC"
+              mono
+              :value="shown.cardCvc && secrets?.cardCvc ? secrets.cardCvc : '•••'"
+              :copy="() => copySecret(selected!, 'cardCvc')"
+            >
               <button class="icon-btn" :title="shown.cardCvc ? 'Hide CVC' : 'Reveal CVC'" @click="toggleReveal('cardCvc')">
                 <EyeOff v-if="shown.cardCvc" class="h-4 w-4" />
                 <Eye v-else class="h-4 w-4" />
               </button>
-              <button class="icon-btn" title="Copy CVC" @click="copySecret(selected, 'cardCvc')"><Copy class="h-4 w-4" /></button>
-            </div>
+            </FieldRow>
           </template>
 
-          <div v-if="selected.folder || selected.tags.length" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
-            <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Organized</dt>
-            <dd class="flex flex-1 flex-wrap gap-1.5">
-              <span v-if="selected.folder" class="rounded-md bg-panel-3 px-2 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
-              <span v-for="t in selected.tags" :key="t" class="rounded-md bg-accent-soft px-2 py-1 text-xs text-accent-2">#{{ t }}</span>
-            </dd>
-          </div>
-        </dl>
-
-        <!-- Linked TOTP -->
-        <div v-if="selected.hasTotp || selected.kind === 'totp'" class="mt-4 flex items-center gap-4 rounded-2xl border border-mint/25 bg-mint/[0.06] px-4 py-4">
-          <ShieldCheck class="h-6 w-6 shrink-0 text-mint" />
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium tracking-wide text-mint uppercase">One-time code</p>
-            <p v-if="totpDisplay" class="totp-digit mt-0.5 font-mono text-2xl font-semibold text-zinc-50">
-              {{ formatTotp(totpDisplay.code) }}
-              <span class="ml-2 align-middle text-xs font-normal text-zinc-500">{{ totpDisplay.remainingSecs }}s left</span>
-            </p>
-            <p v-else class="mt-0.5 text-sm text-zinc-500">Loading…</p>
-          </div>
-          <button v-if="totpDisplay" class="btn btn-secondary btn-sm shrink-0" @click="copyText(totpDisplay.code, 'Code copied')">Copy</button>
+          <FieldRow v-if="selected.url" label="Website" :value="selected.url" :copy="() => copyText(selected!.url!, 'Website copied')">
+            <button class="icon-btn" title="Open website" @click="openWebsite(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
+          </FieldRow>
         </div>
 
-        <div v-if="selected.notes" class="mt-4 rounded-2xl border border-line bg-panel px-4 py-4">
-          <p class="mb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase">Notes</p>
-          <p class="text-sm leading-relaxed whitespace-pre-wrap text-zinc-200">{{ selected.notes }}</p>
+        <div v-if="selected.notes" class="panel mt-4 px-5 py-4">
+          <p v-if="selected.kind !== 'note'" class="mb-1 text-xs text-zinc-500">Notes</p>
+          <p class="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-zinc-200">{{ selected.notes }}</p>
         </div>
 
-        <p class="mt-4 flex items-center gap-1.5 text-xs text-zinc-600">
-          <Clock class="h-3.5 w-3.5" />
-          Created {{ formatDate(selected.createdAt) }} · Updated {{ formatDate(selected.updatedAt) }}
-        </p>
+        <div v-if="selected.folder || selected.tags.length" class="mt-4 flex flex-wrap gap-1.5">
+          <span v-if="selected.folder" class="rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
+          <span v-for="t in selected.tags" :key="t" class="rounded-lg bg-accent-soft px-2.5 py-1 text-xs text-accent-2">#{{ t }}</span>
+        </div>
 
-        <!-- Danger zone -->
-        <div class="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-5">
-          <template v-if="!selected.deletedAt">
-            <button class="btn btn-secondary" @click="onTrash(selected)">
-              <Trash2 class="h-4 w-4" /> Move to trash
-            </button>
-          </template>
-          <template v-else>
-            <button class="btn btn-danger-ghost" @click="purgeTarget = selected">
-              <XCircle class="h-4 w-4" /> Delete forever
-            </button>
-          </template>
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-zinc-600">Updated {{ formatDate(selected.updatedAt) }}</p>
+          <button v-if="!selected.deletedAt" class="btn btn-ghost btn-sm text-zinc-500" @click="onTrash(selected)">
+            <Trash2 class="h-3.5 w-3.5" /> Move to trash
+          </button>
+          <button v-else class="btn btn-danger-ghost btn-sm" @click="purgeTarget = selected">
+            <XCircle class="h-3.5 w-3.5" /> Delete forever
+          </button>
         </div>
       </div>
     </section>

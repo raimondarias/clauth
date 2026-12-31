@@ -18,6 +18,7 @@ withDefaults(
 defineEmits<{ generate: [] }>();
 
 const visible = ref(false);
+defineExpose({ reveal: () => (visible.value = true) });
 const capsLock = ref(false);
 
 function checkCapsLock(e: KeyboardEvent | MouseEvent) {
@@ -30,14 +31,14 @@ function checkCapsLock(e: KeyboardEvent | MouseEvent) {
   <div>
     <label v-if="label" class="field-label">{{ label }}</label>
     <div
-      class="flex items-center gap-0.5 rounded-lg border border-line bg-panel-2 pr-1.5 pl-3 transition-[border-color,box-shadow] duration-150 ease-out hover:border-line-2 focus-within:border-accent"
+      class="flex items-center gap-0.5 rounded-xl border border-line bg-panel-2 pr-1.5 pl-3.5 transition-colors duration-150 ease-soft hover:border-line-2 has-[input:focus]:border-accent"
     >
       <input
         v-model="model"
         :type="visible ? 'text' : 'password'"
         :placeholder="placeholder"
         :autocomplete="autocomplete"
-        class="min-w-0 flex-1 bg-transparent py-2.5 font-mono text-sm text-zinc-100 outline-none focus-visible:shadow-none placeholder:font-sans placeholder:text-zinc-600"
+        class="min-w-0 flex-1 bg-transparent py-3 font-mono text-[15px] text-zinc-50 outline-none placeholder:font-sans placeholder:text-zinc-600"
         @keydown="checkCapsLock"
         @keyup="checkCapsLock"
         @mousedown="checkCapsLock"

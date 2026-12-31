@@ -8,7 +8,7 @@ export function setClipboardClearSeconds(seconds: number) {
   clearAfterSeconds = seconds;
 }
 
-export async function copyText(text: string, label = "Copied to clipboard"): Promise<void> {
+export async function copyText(text: string, label = "Copied to clipboard"): Promise<boolean> {
   if (clearTimer) {
     clearTimeout(clearTimer);
     clearTimer = null;
@@ -28,7 +28,8 @@ export async function copyText(text: string, label = "Copied to clipboard"): Pro
   } catch {
     // Fail loudly instead of reporting a copy that never happened.
     toast("Could not copy to clipboard", "error");
-    return;
+    return false;
   }
   toast(label, "success");
+  return true;
 }

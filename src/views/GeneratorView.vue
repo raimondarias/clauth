@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { KeyRound, Copy, RefreshCw, Plus, History } from "lucide-vue-next";
+import { Copy, RefreshCw, Plus, History } from "lucide-vue-next";
 import StrengthMeter from "@/components/StrengthMeter.vue";
 import Switch from "@/components/Switch.vue";
 import { useVaultStore } from "@/stores/vault";
@@ -54,11 +54,8 @@ const hintCls = "text-xs text-zinc-500";
 
 <template>
   <div class="flex h-full flex-col overflow-y-auto">
-    <div class="mx-auto w-full max-w-2xl px-4 py-5 sm:px-6 sm:py-6">
-      <h1 class="flex items-center gap-2 text-xl font-semibold tracking-tight text-zinc-50">
-        <KeyRound class="h-5.5 w-5.5 text-accent-2" /> Generator
-      </h1>
-      <p class="mt-1 text-sm text-zinc-500">Strong passwords, generated here.</p>
+    <div class="mx-auto w-full max-w-2xl px-4 pt-2 pb-10 sm:px-6">
+      <h1 class="page-title">Generator</h1>
 
       <div class="segmented mt-5 grid-cols-2" role="tablist" aria-label="Generator type">
         <button
@@ -82,9 +79,9 @@ const hintCls = "text-xs text-zinc-500";
       </div>
 
       <!-- Result -->
-      <div class="mt-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <div class="mt-4 panel p-5">
         <p v-if="result" class="font-mono text-base leading-relaxed break-all text-zinc-50 sm:text-lg">{{ result }}</p>
-        <p v-else class="text-sm text-zinc-600">Tap Generate.</p>
+        <p v-else class="text-sm text-zinc-600">Press Generate.</p>
         <StrengthMeter v-if="tab === 'password' && result" class="mt-4" :password="result" />
         <div class="mt-4 flex flex-wrap gap-2">
           <button class="btn btn-primary" @click="generate">
@@ -103,13 +100,13 @@ const hintCls = "text-xs text-zinc-500";
             :disabled="!result"
             @click="saveAsLogin"
           >
-            <Plus class="h-4 w-4" /> Save as login
+            <Plus class="h-4 w-4" /> Save it
           </button>
         </div>
       </div>
 
       <!-- Password options -->
-      <div v-if="tab === 'password'" class="mt-4 space-y-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <div v-if="tab === 'password'" class="mt-4 space-y-4 panel p-5">
         <div>
           <div class="mb-2 flex items-center justify-between">
             <label for="pw-length" class="text-sm text-zinc-200">Length</label>
@@ -138,7 +135,7 @@ const hintCls = "text-xs text-zinc-500";
       </div>
 
       <!-- Passphrase options -->
-      <div v-else class="mt-4 space-y-4 rounded-2xl border border-line bg-panel p-4 sm:p-5">
+      <div v-else class="mt-4 space-y-4 panel p-5">
         <div>
           <div class="mb-2 flex items-center justify-between">
             <label for="pp-words" class="text-sm text-zinc-200">Words</label>
@@ -163,7 +160,7 @@ const hintCls = "text-xs text-zinc-500";
         </div>
       </div>
 
-      <div v-if="history.length > 1" class="mt-4 rounded-2xl border border-line bg-panel p-4">
+      <div v-if="history.length > 1" class="mt-4 panel p-4">
         <p class="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-zinc-500 uppercase"><History class="h-3.5 w-3.5" /> Recent</p>
         <ul class="space-y-1">
           <li v-for="h in history" :key="h" class="flex items-center gap-2">
