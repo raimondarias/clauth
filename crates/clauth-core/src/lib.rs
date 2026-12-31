@@ -14,6 +14,7 @@
 pub mod crypto;
 pub mod error;
 pub mod generator;
+pub mod health;
 pub mod import;
 pub mod kdf;
 pub mod totp;

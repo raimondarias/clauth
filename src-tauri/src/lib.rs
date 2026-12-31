@@ -10,6 +10,7 @@
 //! never freezes the window. The session mutex is held for the whole of
 //! every mutation, disk write included, so writes cannot interleave.
 
+mod autobackup;
 mod biometric;
 mod clipboard;
 mod storage;
@@ -86,7 +87,10 @@ impl AppState {
                 .map_err(map_err)
                 .and_then(|envelope| storage::save_vault(&path, &envelope).map(|()| envelope));
             match saved {
-                Ok(envelope) => Ok(envelope.revision),
+                Ok(envelope) => {
+                    autobackup::run(&path, &envelope, now_unix());
+                    Ok(envelope.revision)
+                }
                 Err(e) => {
                     s.data = before;
                     Err(e)
@@ -105,7 +109,9 @@ impl AppState {
     ) -> Result<(), String> {
         let path = self.path()?;
         biometric::disable(&path)?;
-        storage::save_vault_after_rekey(&path, envelope).inspect_err(|_| *guard = None)
+        storage::save_vault_after_rekey(&path, envelope).inspect_err(|_| *guard = None)?;
+        autobackup::run(&path, envelope, now_unix());
+        Ok(())
     }
 }
 
@@ -208,6 +214,34 @@ fn vault_unlock_recovery(
     let envelope = storage::read_envelope(&path)?;
     *guard = Some(VaultSession::unlock_with_recovery(&envelope, &recovery_code).map_err(map_err)?);
     Ok(())
+}
+
+#[tauri::command(async)]
+fn password_health(
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<clauth_core::health::HealthReport> {
+    state.with_session(|s| Ok(clauth_core::health::assess(&s.data)))
+}
+
+#[tauri::command(async)]
+fn auto_backup_status(state: tauri::State<'_, AppState>) -> CmdResult<autobackup::Settings> {
+    Ok(autobackup::load(&state.path()?))
+}
+
+/// Sets or clears the backup folder and, when set, writes a first copy.
+#[tauri::command(async)]
+fn auto_backup_set(
+    state: tauri::State<'_, AppState>,
+    folder: Option<PathBuf>,
+) -> CmdResult<autobackup::Settings> {
+    let path = state.path()?;
+    // Unlocked only: otherwise anyone at the lock screen could redirect the
+    // backups. The lock also keeps saves from interleaving.
+    state.with_session(|_| {
+        autobackup::set_folder(&path, folder)?;
+        autobackup::run(&path, &storage::read_envelope(&path)?, now_unix());
+        Ok(autobackup::load(&path))
+    })
 }
 
 #[derive(Serialize)]
@@ -571,6 +605,9 @@ pub fn run() {
             vault_unlock_recovery,
             vault_unlock_biometric,
             biometric_status,
+            password_health,
+            auto_backup_status,
+            auto_backup_set,
             biometric_enable,
             biometric_disable,
             vault_set_password,
