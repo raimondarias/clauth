@@ -16,6 +16,14 @@
 4. `.github/workflows/release.yml` runs CI and, if it passes, builds the installers and attaches them
    to a **draft** release. Test them, then publish the draft.
 
+The browser extension is attached as `Clauth-extension-<version>.zip`. When
+building a release by hand, package and upload it too:
+
+```bash
+git archive --format=zip -o Clauth-extension-0.2.0.zip v0.2.0:extension
+gh release upload v0.2.0 Clauth-extension-0.2.0.zip
+```
+
 | Platform | Artifacts | Built on |
 |---|---|---|
 | Linux x86_64 | `.deb`, `.rpm`, `.AppImage` | Ubuntu 22.04 |
