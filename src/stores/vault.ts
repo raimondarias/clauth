@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import {
   isTauri,
   tauriImportFile,
@@ -8,26 +8,28 @@ import {
   tauriExportBackup,
   tauriGeneratePassphrase,
   tauriGeneratePassword,
-  tauriGetItems,
+  tauriGetData,
   tauriImportBackup,
   tauriLock,
   tauriNewRecoveryCode,
   tauriSaveRecoveryCode,
   tauriParseOtpauth,
   tauriReveal,
-  tauriSaveItems,
+  tauriSaveData,
   tauriSetPassword,
   tauriStatus,
   tauriTotpNow,
   tauriUnlock,
   tauriUnlockRecovery,
 } from "@/lib/api";
-import { seedDemoItems } from "@/lib/demo";
+import { seedDemoGroups, seedDemoItems } from "@/lib/demo";
+import { defaultColor, DEFAULT_ICON } from "@/lib/groups";
 import { generatePassphraseLocal, generatePasswordLocal, estimateEntropyBits } from "@/lib/generator";
 import { parseGoogleMigration, parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
 import { toast } from "@/lib/toast";
 import { useUiStore } from "@/stores/ui";
 import type {
+  Group,
   ItemKind,
   PasswordOptions,
   RevealResult,
@@ -57,6 +59,8 @@ export const useVaultStore = defineStore("vault", () => {
   const needsNewPassword = ref(false);
   const revision = ref<number | null>(null);
   const items = ref<VaultItem[]>([]);
+  /** Groups with a stored appearance; `groups` is what the UI shows. */
+  const storedGroups = ref<Group[]>([]);
   const loading = ref(true);
   const busy = ref(false);
   /** Set right after creation; shown once by the recovery modal. */
@@ -73,16 +77,34 @@ export const useVaultStore = defineStore("vault", () => {
     loading.value = false;
   }
 
+  /** Stored groups plus folders that only items mention (imports create these). */
+  const groups = computed<Group[]>(() => {
+    const byName = new Map(storedGroups.value.map((g) => [g.name, g]));
+    for (const i of items.value) {
+      if (!i.deletedAt && i.folder && !byName.has(i.folder)) {
+        byName.set(i.folder, { name: i.folder, color: defaultColor(i.folder), icon: DEFAULT_ICON });
+      }
+    }
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  });
+
   async function loadItems() {
     if (mode === "tauri") {
-      items.value = await tauriGetItems();
+      const data = await tauriGetData();
+      items.value = data.items;
+      storedGroups.value = data.groups;
     }
+  }
+
+  function seedDemo() {
+    items.value = seedDemoItems();
+    storedGroups.value = seedDemoGroups();
   }
 
   async function persist() {
     if (mode !== "tauri") return;
     try {
-      revision.value = await tauriSaveItems(items.value);
+      revision.value = await tauriSaveData(items.value, storedGroups.value);
     } catch (e) {
       // Never keep showing a change that did not reach the disk.
       await loadItems().catch(() => {});
@@ -99,11 +121,12 @@ export const useVaultStore = defineStore("vault", () => {
         exists.value = true;
         unlocked.value = true;
         items.value = [];
+        storedGroups.value = [];
         revision.value = 1;
       } else {
         exists.value = true;
         unlocked.value = true;
-        items.value = seedDemoItems();
+        seedDemo();
         recoveryCode.value =
           "DEMO1-DEMO2-DEMO3-DEMO4-DEMO5-DEMO6-DEMO7-DEMO8-DEMO9-DEMO0-DEMOA-DEMOB";
       }
@@ -126,7 +149,7 @@ export const useVaultStore = defineStore("vault", () => {
         if (!password) throw new Error("Enter your master password");
         unlocked.value = true;
         exists.value = true;
-        if (items.value.length === 0) items.value = seedDemoItems();
+        if (items.value.length === 0) seedDemo();
       }
     } finally {
       busy.value = false;
@@ -146,7 +169,7 @@ export const useVaultStore = defineStore("vault", () => {
         unlocked.value = true;
         exists.value = true;
         needsNewPassword.value = true;
-        if (items.value.length === 0) items.value = seedDemoItems();
+        if (items.value.length === 0) seedDemo();
       }
     } finally {
       busy.value = false;
@@ -209,6 +232,7 @@ export const useVaultStore = defineStore("vault", () => {
     unlocked.value = false;
     needsNewPassword.value = false;
     items.value = [];
+    storedGroups.value = [];
     revision.value = null;
     // Nothing from the unlocked session may outlive it on screen.
     recoveryCode.value = null;
@@ -278,6 +302,59 @@ export const useVaultStore = defineStore("vault", () => {
     item.favorite = !item.favorite;
     item.updatedAt = nowSeconds();
     await persist();
+  }
+
+  /** Trimmed, required and unique regardless of case. */
+  function cleanGroupName(name: string, current?: string): string {
+    const clean = name.trim();
+    if (!clean) throw new Error("Give the group a name.");
+    const lower = clean.toLowerCase();
+    if (clean !== current && groups.value.some((g) => g.name !== current && g.name.toLowerCase() === lower)) {
+      throw new Error("A group with this name already exists.");
+    }
+    return clean;
+  }
+
+  async function createGroup(group: Group): Promise<string> {
+    const name = cleanGroupName(group.name);
+    storedGroups.value = [...storedGroups.value.filter((g) => g.name !== name), { ...group, name }];
+    await persist();
+    toast("Group created", "success");
+    return name;
+  }
+
+  /** Renaming moves every item of the group, trashed ones included. */
+  async function updateGroup(current: string, group: Group): Promise<string> {
+    const name = cleanGroupName(group.name, current);
+    storedGroups.value = [
+      ...storedGroups.value.filter((g) => g.name !== current && g.name !== name),
+      { ...group, name },
+    ];
+    if (name !== current) {
+      for (const item of items.value) if (item.folder === current) item.folder = name;
+      useUiStore().renameGroup(current, name);
+    }
+    await persist();
+    toast("Group saved", "success");
+    return name;
+  }
+
+  /** The items are kept, only ungrouped. */
+  async function deleteGroup(name: string) {
+    storedGroups.value = storedGroups.value.filter((g) => g.name !== name);
+    for (const item of items.value) if (item.folder === name) item.folder = undefined;
+    useUiStore().renameGroup(name, "");
+    await persist();
+    toast("Group deleted", "success");
+  }
+
+  async function moveToGroup(itemId: string, name: string | undefined) {
+    const item = items.value.find((i) => i.id === itemId);
+    if (!item || item.folder === name) return;
+    item.folder = name;
+    item.updatedAt = nowSeconds();
+    await persist();
+    toast(name ? `Moved to ${name}` : "Removed from group", "success");
   }
 
   async function reveal(id: string): Promise<RevealResult> {
@@ -401,7 +478,7 @@ export const useVaultStore = defineStore("vault", () => {
       const blob = new Blob(
         [
           JSON.stringify(
-            { format: "clauth-demo-export", warning: "Demo mode sample data — not encrypted, not for real secrets", items: items.value },
+            { format: "clauth-demo-export", warning: "Demo mode sample data — not encrypted, not for real secrets", items: items.value, groups: storedGroups.value },
             null,
             2,
           ),
@@ -429,6 +506,7 @@ export const useVaultStore = defineStore("vault", () => {
       if (!selected || typeof selected !== "string") return false;
       unlocked.value = false;
       items.value = [];
+      storedGroups.value = [];
       await tauriImportBackup(selected);
       exists.value = true;
       toast("Backup imported — unlock with its master password", "success");
@@ -446,6 +524,11 @@ export const useVaultStore = defineStore("vault", () => {
     needsNewPassword,
     revision,
     items,
+    groups,
+    createGroup,
+    updateGroup,
+    deleteGroup,
+    moveToGroup,
     loading,
     busy,
     recoveryCode,

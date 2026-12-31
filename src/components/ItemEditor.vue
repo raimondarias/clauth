@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { CreditCard, KeyRound, RefreshCw, ShieldCheck, StickyNote, ChevronRight } from "lucide-vue-next";
 import PasswordField from "./PasswordField.vue";
 import Switch from "./Switch.vue";
 import StrengthMeter from "./StrengthMeter.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import Disclosure from "./Disclosure.vue";
+import GroupPicker from "./GroupPicker.vue";
 import Modal from "./Modal.vue";
 import TotpSetup, { type TotpDraft } from "./TotpSetup.vue";
 import { useVaultStore, newId, nowSeconds } from "@/stores/vault";
+import { useUiStore } from "@/stores/ui";
 import { addressToUrl, formatCardNumber, formatExpiry, looksLikeAddress, nameFromUrl } from "@/lib/format";
 import type { ItemKind, TotpAlgorithm, VaultItem } from "@/lib/types";
 
@@ -23,6 +26,15 @@ const props = defineProps<{
 
 const emit = defineEmits<{ cancel: []; saved: [] }>();
 const vault = useVaultStore();
+const ui = useUiStore();
+const route = useRoute();
+
+/** The group being looked at, which a new item joins. */
+function filteredGroup(): string {
+  if (route.name === "authenticator") return ui.codesGroup;
+  if (route.name === "vault" && ui.filter.startsWith("group:")) return ui.filter.slice("group:".length);
+  return "";
+}
 
 /** Null while the chooser is shown. */
 const kind = ref<ItemKind | null>(props.item?.kind ?? props.presetKind ?? null);
@@ -36,7 +48,7 @@ const cardExpiry = ref(props.item?.cardExpiry ?? "");
 const cardCvc = ref("");
 const notes = ref(props.item?.notes ?? "");
 const tagsText = ref((props.item?.tags ?? []).join(", "));
-const folder = ref(props.item?.folder ?? "");
+const folder = ref(props.item ? (props.item.folder ?? "") : filteredGroup());
 const favorite = ref(props.item?.favorite ?? false);
 const saving = ref(false);
 const error = ref("");
@@ -82,12 +94,6 @@ const heading = computed(() => {
   if (!kind.value) return "What do you want to add?";
   const label = choices.find((c) => c.kind === kind.value)!.label;
   return `${isEdit.value ? "Edit" : "New"} ${label === "2FA code" ? label : label.toLowerCase()}`;
-});
-
-const folders = computed(() => {
-  const set = new Set<string>();
-  for (const i of vault.items) if (i.folder) set.add(i.folder);
-  return [...set].sort();
 });
 
 /** Every editable value, to detect unsaved changes. */
@@ -500,18 +506,11 @@ async function save() {
               <textarea id="item-notes" v-model="notes" class="field min-h-24 resize-y" />
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label class="field-label" for="item-folder">Folder</label>
-                <input id="item-folder" v-model="folder" class="field" placeholder="Personal" list="clauth-folders" autocomplete="off" />
-                <datalist id="clauth-folders">
-                  <option v-for="f in folders" :key="f" :value="f" />
-                </datalist>
-              </div>
-              <div>
-                <label class="field-label" for="item-tags">Tags</label>
-                <input id="item-tags" v-model="tagsText" class="field" placeholder="work, important" autocomplete="off" />
-              </div>
+            <GroupPicker v-model="folder" />
+
+            <div>
+              <label class="field-label" for="item-tags">Tags</label>
+              <input id="item-tags" v-model="tagsText" class="field" placeholder="work, important" autocomplete="off" />
             </div>
 
             <div class="flex items-center justify-between gap-3">

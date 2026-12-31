@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ShieldCheck, Plus, Pencil, Trash2, SearchX } from "lucide-vue-next";
 import CopyGlyph from "@/components/CopyGlyph.vue";
 import CountdownRing from "@/components/CountdownRing.vue";
+import GroupIcon from "@/components/GroupIcon.vue";
 import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
@@ -23,10 +24,21 @@ const totpItems = computed(() =>
   vault.items.filter((i) => !i.deletedAt && (i.kind === "totp" || i.hasTotp)),
 );
 
+const codeGroups = computed(() => vault.groups.filter((g) => totpItems.value.some((i) => i.folder === g.name)));
+
+watch(
+  () => codeGroups.value.map((g) => g.name),
+  (names) => {
+    if (ui.codesGroup && !names.includes(ui.codesGroup)) ui.codesGroup = "";
+  },
+  { immediate: true },
+);
+
 const filtered = computed(() => {
+  const list = ui.codesGroup ? totpItems.value.filter((i) => i.folder === ui.codesGroup) : totpItems.value;
   const q = ui.query.trim().toLowerCase();
-  if (!q) return totpItems.value;
-  return totpItems.value.filter((i) =>
+  if (!q) return list;
+  return list.filter((i) =>
     [i.title, i.totp?.issuer ?? "", i.totp?.account ?? "", i.username ?? ""]
       .join(" ")
       .toLowerCase()
@@ -82,6 +94,21 @@ async function copyCode(item: VaultItem): Promise<boolean> {
         <h1 class="page-title">2FA codes</h1>
         <button v-if="totpItems.length" class="btn btn-primary" @click="ui.openEditor({ item: null, kind: 'totp' })">
           <Plus class="h-4 w-4" /> Add code
+        </button>
+      </div>
+
+      <div v-if="codeGroups.length" role="group" aria-label="Filter by group" class="-mx-1 mt-3 flex shrink-0 gap-1.5 overflow-x-auto p-1">
+        <button
+          v-for="name in ['', ...codeGroups.map((g) => g.name)]"
+          :key="name"
+          type="button"
+          class="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] whitespace-nowrap transition-colors"
+          :class="ui.codesGroup === name ? 'border-accent bg-accent-soft text-white' : 'border-transparent bg-panel text-zinc-400 hover:bg-panel-2 hover:text-zinc-100'"
+          :aria-pressed="ui.codesGroup === name"
+          @click="ui.codesGroup = name"
+        >
+          <GroupIcon v-if="name" :name="name" class="h-3.5 w-3.5" />
+          {{ name || "All" }}
         </button>
       </div>
 

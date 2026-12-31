@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Group,
   PasswordOptions,
   RevealResult,
   TotpConfig,
@@ -159,14 +160,14 @@ export async function tauriLock(): Promise<void> {
   await invoke("vault_lock");
 }
 
-export async function tauriGetItems(): Promise<VaultItem[]> {
-  const data = await invoke<{ version: number; items: RustItem[] }>("vault_get");
-  return data.items.map(toFrontend);
+export async function tauriGetData(): Promise<{ items: VaultItem[]; groups: Group[] }> {
+  const data = await invoke<{ version: number; items: RustItem[]; groups?: Group[] }>("vault_get");
+  return { items: data.items.map(toFrontend), groups: data.groups ?? [] };
 }
 
-export async function tauriSaveItems(items: VaultItem[]): Promise<number> {
+export async function tauriSaveData(items: VaultItem[], groups: Group[]): Promise<number> {
   return invoke<number>("vault_save", {
-    data: { version: 1, items: items.map(toRust) },
+    data: { version: 1, items: items.map(toRust), groups },
   });
 }
 

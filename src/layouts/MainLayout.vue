@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Vault as VaultIcon,
@@ -9,17 +9,14 @@ import {
   Lock,
   Search,
   Plus,
-  Folder,
-  Tag,
-  Star,
-  Trash2,
-  LayoutGrid,
   Menu,
   X,
 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import ItemEditor from "@/components/ItemEditor.vue";
 import ImportModal from "@/components/ImportModal.vue";
+import GroupEditor from "@/components/GroupEditor.vue";
+import SidebarFilters from "@/components/SidebarFilters.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { modShortcut, useShortcuts } from "@/lib/shortcuts";
@@ -33,20 +30,6 @@ useShortcuts();
 
 const mobileNavOpen = ref(false);
 
-const activeItems = computed(() => vault.items.filter((i) => !i.deletedAt));
-const trashCount = computed(() => vault.items.length - activeItems.value.length);
-
-const folders = computed(() => {
-  const set = new Set<string>();
-  for (const i of activeItems.value) if (i.folder) set.add(i.folder);
-  return [...set].sort();
-});
-const tags = computed(() => {
-  const map = new Map<string, number>();
-  for (const i of activeItems.value) for (const t of i.tags) map.set(t, (map.get(t) ?? 0) + 1);
-  return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
-});
-
 const pages = [
   { name: "vault", label: "Vault", short: "Vault", icon: VaultIcon },
   { name: "authenticator", label: "2FA codes", short: "2FA", icon: ShieldCheck },
@@ -54,19 +37,30 @@ const pages = [
   { name: "settings", label: "Settings", short: "Settings", icon: Settings },
 ];
 
-const filters = computed(() => [
-  { value: "all", label: "All items", icon: LayoutGrid, count: 0 },
-  { value: "favorites", label: "Favorites", icon: Star, count: 0 },
-  ...folders.value.map((f) => ({ value: `folder:${f}`, label: f, icon: Folder, count: 0 })),
-  ...tags.value.map(([t, count]) => ({ value: `tag:${t}`, label: t, icon: Tag, count })),
-  { value: "trash", label: "Trash", icon: Trash2, count: trashCount.value },
-]);
-
 function showFilter(value: string) {
   ui.filter = value;
   mobileNavOpen.value = false;
   void router.push({ name: "vault" });
 }
+
+function editGroup(name: string | null) {
+  mobileNavOpen.value = false;
+  ui.openGroupEditor({ name });
+}
+
+function onGroupSaved(name: string) {
+  const request = ui.groupEditor;
+  ui.closeGroupEditor();
+  request?.onSaved?.(name);
+}
+
+// A group can vanish (deleted, or an imported one that lost its last item).
+watch(
+  () => vault.groups.map((g) => g.name),
+  (names) => {
+    if (ui.filter.startsWith("group:") && !names.includes(ui.filter.slice("group:".length))) ui.filter = "all";
+  },
+);
 
 async function onLock() {
   await vault.lock();
@@ -114,17 +108,13 @@ watch(
       </nav>
 
       <div class="mt-6 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line pt-4">
-        <button
-          v-for="f in filters"
-          :key="f.value"
-          class="nav-row w-full py-2"
-          :class="{ 'bg-panel-2 text-zinc-50': route.name === 'vault' && ui.filter === f.value }"
-          @click="showFilter(f.value)"
-        >
-          <component :is="f.icon" class="h-4 w-4 shrink-0" />
-          <span class="truncate">{{ f.label }}</span>
-          <span v-if="f.count" class="ml-auto text-xs text-zinc-600">{{ f.count }}</span>
-        </button>
+        <SidebarFilters
+          row-class="py-2"
+          active-class="bg-panel-2 text-zinc-50"
+          :show-active="route.name === 'vault'"
+          @select="showFilter"
+          @edit="editGroup"
+        />
       </div>
 
       <button class="nav-row w-full" @click="onLock">
@@ -191,17 +181,7 @@ watch(
             <button class="icon-btn" aria-label="Close" @click="mobileNavOpen = false"><X class="h-5 w-5" /></button>
           </div>
           <div class="min-h-0 flex-1 space-y-1 overflow-y-auto">
-            <button
-              v-for="f in filters"
-              :key="f.value"
-              class="nav-row w-full"
-              :class="{ 'nav-row-active': ui.filter === f.value }"
-              @click="showFilter(f.value)"
-            >
-              <component :is="f.icon" class="h-4 w-4 shrink-0" />
-              <span class="truncate">{{ f.label }}</span>
-              <span v-if="f.count" class="ml-auto text-xs text-zinc-500">{{ f.count }}</span>
-            </button>
+            <SidebarFilters active-class="nav-row-active" show-active @select="showFilter" @edit="editGroup" />
           </div>
           <button class="nav-row mt-2 w-full" @click="onLock">
             <Lock class="h-4 w-4" /> Lock
@@ -222,6 +202,15 @@ watch(
       :prefill-title="ui.editor.prefillTitle"
       @cancel="ui.closeEditor"
       @saved="ui.closeEditor"
+    />
+
+    <!-- After the item editor, so it opens on top of it -->
+    <GroupEditor
+      v-if="ui.groupEditor"
+      :name="ui.groupEditor.name"
+      @cancel="ui.closeGroupEditor"
+      @deleted="ui.closeGroupEditor"
+      @saved="onGroupSaved"
     />
   </div>
 </template>

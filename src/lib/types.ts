@@ -40,6 +40,13 @@ export interface VaultItem {
   updatedAt: number;
 }
 
+/** Appearance of a group. Items join it through `VaultItem.folder`. */
+export interface Group {
+  name: string;
+  color: string;
+  icon: string;
+}
+
 export interface VaultStatus {
   exists: boolean;
   unlocked: boolean;

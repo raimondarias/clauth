@@ -147,10 +147,23 @@ pub struct VaultItemView {
     pub has_totp: bool,
 }
 
+/// Appearance of a group. Items join a group through `VaultItem::folder`,
+/// which holds the group name. Kept inside the encrypted payload because
+/// group names are private too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultDataView {
     pub version: u32,
     pub items: Vec<VaultItemView>,
+    pub groups: Vec<Group>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,6 +171,9 @@ pub struct VaultData {
     pub version: u32,
     #[serde(default)]
     pub items: Vec<VaultItem>,
+    /// `None` in an incoming save means "leave the groups as they are".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<Group>>,
 }
 
 impl Default for VaultData {
@@ -165,6 +181,7 @@ impl Default for VaultData {
         Self {
             version: VAULT_DATA_VERSION,
             items: Vec::new(),
+            groups: None,
         }
     }
 }
@@ -240,6 +257,7 @@ impl VaultData {
     pub fn redacted_view(&self) -> VaultDataView {
         VaultDataView {
             version: self.version,
+            groups: self.groups.clone().unwrap_or_default(),
             items: self
                 .items
                 .iter()
@@ -261,6 +279,7 @@ impl VaultData {
         let mut merged = VaultData {
             version: incoming.version,
             items: Vec::with_capacity(incoming.items.len()),
+            groups: incoming.groups.or_else(|| self.groups.clone()),
         };
         for mut item in incoming.items {
             if let Some(old) = self.get(item.id) {
@@ -499,6 +518,34 @@ mod tests {
             merged.items[0].card_number.as_deref(),
             Some("4111111111111111")
         );
+    }
+
+    #[test]
+    fn groups_survive_saves_that_do_not_mention_them() {
+        let group = Group {
+            name: "Work".into(),
+            color: "blue".into(),
+            icon: "briefcase".into(),
+        };
+        let data = VaultData {
+            groups: Some(vec![group.clone()]),
+            ..VaultData::default()
+        };
+
+        let merged = data.merge_preserving_secrets(VaultData::default());
+        assert_eq!(merged.redacted_view().groups, vec![group]);
+
+        let cleared = data.merge_preserving_secrets(VaultData {
+            groups: Some(Vec::new()),
+            ..VaultData::default()
+        });
+        assert!(cleared.redacted_view().groups.is_empty());
+    }
+
+    #[test]
+    fn payload_without_groups_still_loads() {
+        let data: VaultData = serde_json::from_str(r#"{"version":1,"items":[]}"#).unwrap();
+        assert!(data.groups.is_none());
     }
 
     #[test]

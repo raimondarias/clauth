@@ -1,4 +1,4 @@
-import type { VaultItem } from "./types";
+import type { Group, VaultItem } from "./types";
 
 // Sample data for browser preview (`npm run dev` without Tauri).
 // These are well-known test values only — never real credentials.
@@ -21,6 +21,14 @@ function item(partial: Partial<VaultItem> & Pick<VaultItem, "id" | "kind" | "tit
     updatedAt: now - 3600,
     ...partial,
   };
+}
+
+export function seedDemoGroups(): Group[] {
+  return [
+    { name: "Work", color: "blue", icon: "briefcase" },
+    { name: "Personal", color: "green", icon: "home" },
+    { name: "Finance", color: "amber", icon: "banknote" },
+  ];
 }
 
 export function seedDemoItems(): VaultItem[] {

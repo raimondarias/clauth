@@ -19,6 +19,8 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import CopyGlyph from "@/components/CopyGlyph.vue";
 import CountdownRing from "@/components/CountdownRing.vue";
 import FieldRow from "@/components/FieldRow.vue";
+import GroupIcon from "@/components/GroupIcon.vue";
+import GroupMenu from "@/components/GroupMenu.vue";
 import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
@@ -47,10 +49,11 @@ let tickTimer: ReturnType<typeof setInterval> | null = null;
 
 const inTrash = computed(() => ui.filter === "trash");
 const trashCount = computed(() => vault.items.filter((i) => i.deletedAt).length);
+const activeGroup = computed(() => (ui.filter.startsWith("group:") ? ui.filter.slice("group:".length) : ""));
 const listTitle = computed(() => {
   if (ui.filter === "trash") return "Trash";
   if (ui.filter === "favorites") return "Favorites";
-  if (ui.filter.startsWith("folder:")) return ui.filter.slice("folder:".length);
+  if (activeGroup.value) return activeGroup.value;
   if (ui.filter.startsWith("tag:")) return `#${ui.filter.slice("tag:".length)}`;
   return "All items";
 });
@@ -59,9 +62,8 @@ const filtered = computed(() => {
   let list = vault.items;
   if (ui.filter === "trash") list = list.filter((i) => i.deletedAt);
   else if (ui.filter === "favorites") list = list.filter((i) => i.favorite && !i.deletedAt);
-  else if (ui.filter.startsWith("folder:")) {
-    const f = ui.filter.slice("folder:".length);
-    list = list.filter((i) => i.folder === f && !i.deletedAt);
+  else if (activeGroup.value) {
+    list = list.filter((i) => i.folder === activeGroup.value && !i.deletedAt);
   } else if (ui.filter.startsWith("tag:")) {
     const t = ui.filter.slice("tag:".length);
     list = list.filter((i) => i.tags.includes(t) && !i.deletedAt);
@@ -208,6 +210,15 @@ useVaultListShortcuts({
   },
 });
 
+// Dragging onto a sidebar group is a mouse gesture; on touch it would fight scrolling.
+const canDrag = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+function onDragStart(event: DragEvent, item: VaultItem) {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.setData("application/x-clauth-item", item.id);
+  event.dataTransfer.effectAllowed = "move";
+}
+
 async function onTrash(item: VaultItem) {
   await vault.trashItem(item.id);
 }
@@ -243,7 +254,10 @@ async function onEmptyTrash() {
       aria-label="Vault items"
     >
       <div class="flex items-center gap-2 px-5 pt-1 pb-2">
-        <h2 class="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-zinc-50">{{ listTitle }}</h2>
+        <h2 class="flex min-w-0 flex-1 items-center gap-2 text-lg font-semibold tracking-tight text-zinc-50">
+          <GroupIcon v-if="activeGroup" :name="activeGroup" class="h-4.5 w-4.5" />
+          <span class="truncate">{{ listTitle }}</span>
+        </h2>
         <button v-if="inTrash && trashCount" class="btn btn-danger-ghost btn-sm" @click="confirmEmptyTrash = true">Empty trash</button>
         <select
           v-if="filtered.length > 1"
@@ -274,6 +288,8 @@ async function onEmptyTrash() {
             <button
               class="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left -outline-offset-2 transition-all duration-150 ease-soft active:scale-[0.99]"
               :class="selected?.id === item.id ? 'md:bg-panel-2 md:shadow-surface' : 'hover:bg-panel'"
+              :draggable="canDrag && !item.deletedAt"
+              @dragstart="onDragStart($event, item)"
               @click="selectedId = item.id"
             >
               <ItemAvatar :title="item.title" :kind="item.kind" />
@@ -417,8 +433,9 @@ async function onEmptyTrash() {
           <p class="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-zinc-200">{{ selected.notes }}</p>
         </div>
 
-        <div v-if="selected.folder || selected.tags.length" class="mt-4 flex flex-wrap gap-1.5">
-          <span v-if="selected.folder" class="rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
+        <div v-if="!selected.deletedAt || selected.folder || selected.tags.length" class="mt-4 flex flex-wrap items-center gap-1.5">
+          <GroupMenu v-if="!selected.deletedAt" :item="selected" />
+          <span v-else-if="selected.folder" class="rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
           <span v-for="t in selected.tags" :key="t" class="rounded-lg bg-accent-soft px-2.5 py-1 text-xs text-accent-2">#{{ t }}</span>
         </div>
 
