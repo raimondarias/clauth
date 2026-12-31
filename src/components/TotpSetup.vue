@@ -9,6 +9,7 @@ export interface TotpDraft {
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import jsQR from "jsqr";
 import { ImageUp, KeyRound, Loader2 } from "lucide-vue-next";
 import CountdownRing from "./CountdownRing.vue";
@@ -16,13 +17,14 @@ import Disclosure from "./Disclosure.vue";
 import ItemAvatar from "./ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { base32Decode, totpNow } from "@/lib/totp";
+import { translateError } from "@/lib/errors";
 import { formatCode } from "@/lib/format";
 import { isMac } from "@/lib/shortcuts";
 import type { TotpAlgorithm, TotpNow } from "@/lib/types";
 
 const props = withDefaults(
   defineProps<{ defaultName?: string; defaultAccount?: string; submitLabel?: string; busy?: boolean }>(),
-  { defaultName: "", defaultAccount: "", submitLabel: "Add", busy: false },
+  { defaultName: "", defaultAccount: "", submitLabel: "", busy: false },
 );
 const emit = defineEmits<{
   submit: [draft: TotpDraft];
@@ -33,6 +35,9 @@ const emit = defineEmits<{
 }>();
 
 const vault = useVaultStore();
+const { t } = useI18n();
+
+const submitText = computed(() => props.submitLabel || t("common.add"));
 
 const mode = ref<"scan" | "key">("scan");
 /** Filled from a QR code or an otpauth:// link. */
@@ -51,7 +56,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const cleanKey = computed(() => key.value.replace(/[\s-]/g, "").toUpperCase().replace(/=+$/, ""));
 const keyProblem = computed(() => {
   if (!cleanKey.value || cleanKey.value.startsWith("OTPAUTH:")) return "";
-  if (!/^[A-Z2-7]+$/.test(cleanKey.value)) return "A setup key only has letters A to Z and numbers 2 to 7.";
+  if (!/^[A-Z2-7]+$/.test(cleanKey.value)) return t("totp.keyProblem");
   return "";
 });
 
@@ -105,11 +110,11 @@ async function useText(text: string) {
     if (value.toLowerCase().startsWith("otpauth-migration://")) {
       const result = await vault.importTotpText(value);
       if (result.added) emit("migrated");
-      else error.value = result.warnings[0] ?? "Nothing new to add from this export.";
+      else error.value = result.warnings[0] ? translateError(result.warnings[0]) : t("totp.nothingNew");
       return;
     }
     if (!value.toLowerCase().startsWith("otpauth://")) {
-      error.value = "This is not a 2FA setup code.";
+      error.value = t("totp.notSetupCode");
       return;
     }
     const config = await vault.parseOtpauth(value);
@@ -157,9 +162,9 @@ async function useImage(file: Blob) {
     const text = findQr(bitmap);
     bitmap.close();
     if (text) await useText(text);
-    else error.value = "No QR code found in this image.";
+    else error.value = t("totp.noQr");
   } catch {
-    error.value = "That file could not be read as an image.";
+    error.value = t("totp.unreadable");
   } finally {
     reading.value = false;
   }
@@ -253,33 +258,33 @@ onBeforeUnmount(() => {
           <ImageUp v-else class="h-6 w-6" />
         </span>
         <span class="text-[15px] font-medium text-zinc-50">
-          {{ reading ? "Reading the image…" : "Drop a screenshot of the QR code" }}
+          {{ reading ? t("totp.reading") : t("totp.dropScreenshot") }}
         </span>
         <span class="max-w-xs text-sm leading-relaxed text-zinc-400">
-          Or paste it with {{ isMac ? "⌘V" : "Ctrl+V" }}, or click to choose an image.
+          {{ t("totp.orPaste", { shortcut: isMac ? "⌘V" : "Ctrl+V" }) }}
         </span>
       </button>
       <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFile" />
       <button type="button" class="btn btn-ghost w-full" @click="mode = 'key'; error = ''">
-        <KeyRound class="h-4 w-4" /> Enter a setup key instead
+        <KeyRound class="h-4 w-4" /> {{ t("totp.enterKeyInstead") }}
       </button>
     </template>
 
     <template v-else-if="!scanned">
       <div>
-        <label class="field-label" for="totp-name">Name</label>
-        <input id="totp-name" v-model="name" data-autofocus class="field" :placeholder="defaultName || 'For example GitHub'" autocomplete="off" />
+        <label class="field-label" for="totp-name">{{ t("editor.name") }}</label>
+        <input id="totp-name" v-model="name" data-autofocus class="field" :placeholder="defaultName || t('totp.namePlaceholder')" autocomplete="off" dir="auto" />
       </div>
       <div>
-        <label class="field-label" for="totp-key">Key</label>
-        <input id="totp-key" v-model="key" class="field field-mono" placeholder="The code the website gave you" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <label class="field-label" for="totp-key">{{ t("totp.key") }}</label>
+        <input id="totp-key" v-model="key" class="field field-mono" :placeholder="t('totp.keyPlaceholder')" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" />
         <p v-if="keyProblem" class="mt-1.5 text-xs text-amber2">{{ keyProblem }}</p>
-        <p v-else class="field-hint">Spaces and lowercase letters are fine.</p>
+        <p v-else class="field-hint">{{ t("totp.keyHint") }}</p>
       </div>
-      <Disclosure v-model="advanced" label="Advanced">
+      <Disclosure v-model="advanced" :label="t('totp.advanced')">
         <div class="grid grid-cols-3 gap-2">
           <label>
-            <span class="field-label">Digits</span>
+            <span class="field-label">{{ t("totp.digits") }}</span>
             <select v-model.number="digits" class="field select">
               <option :value="6">6</option>
               <option :value="7">7</option>
@@ -287,11 +292,11 @@ onBeforeUnmount(() => {
             </select>
           </label>
           <label>
-            <span class="field-label">Seconds</span>
-            <input v-model.number="period" class="field" type="number" min="15" max="120" />
+            <span class="field-label">{{ t("totp.seconds") }}</span>
+            <input v-model.number="period" class="field" type="number" min="15" max="120" dir="ltr" />
           </label>
           <label>
-            <span class="field-label">Algorithm</span>
+            <span class="field-label">{{ t("totp.algorithm") }}</span>
             <select v-model="algorithm" class="field select">
               <option value="SHA1">SHA-1</option>
               <option value="SHA256">SHA-256</option>
@@ -301,7 +306,7 @@ onBeforeUnmount(() => {
         </div>
       </Disclosure>
       <button type="button" class="btn btn-ghost w-full" @click="mode = 'scan'; reset()">
-        <ImageUp class="h-4 w-4" /> Use a QR code instead
+        <ImageUp class="h-4 w-4" /> {{ t("totp.useQrInstead") }}
       </button>
     </template>
 
@@ -309,21 +314,21 @@ onBeforeUnmount(() => {
 
     <template v-if="draft">
       <div v-if="scanned">
-        <label class="field-label" for="totp-found-name">Name</label>
-        <input id="totp-found-name" v-model="name" class="field" autocomplete="off" />
+        <label class="field-label" for="totp-found-name">{{ t("editor.name") }}</label>
+        <input id="totp-found-name" v-model="name" class="field" autocomplete="off" dir="auto" />
       </div>
       <div class="anim-pop flex items-center gap-3.5 rounded-2xl bg-panel-2 p-4 shadow-surface" data-testid="totp-preview">
         <ItemAvatar :title="draft.name || '?'" kind="totp" />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm text-zinc-400">{{ draft.config.account || draft.name || "Your code" }}</p>
-          <p class="totp-digit font-mono text-2xl font-semibold text-zinc-50">{{ preview ? formatCode(preview.code) : "••• •••" }}</p>
+          <p class="truncate text-sm text-zinc-400" :dir="draft.config.account ? 'ltr' : 'auto'">{{ draft.config.account || draft.name || t("totp.yourCode") }}</p>
+          <p class="totp-digit font-mono text-2xl font-semibold text-zinc-50" dir="ltr">{{ preview ? formatCode(preview.code) : "••• •••" }}</p>
         </div>
         <CountdownRing v-if="preview" :remaining="preview.remainingSecs" :period="preview.period" />
       </div>
       <button type="button" class="btn btn-primary btn-lg w-full" :disabled="busy" @click="submit">
-        {{ busy ? "Saving…" : submitLabel }}
+        {{ busy ? t("common.saving") : submitText }}
       </button>
-      <button v-if="scanned" type="button" class="btn btn-ghost w-full" @click="reset">Scan a different code</button>
+      <button v-if="scanned" type="button" class="btn btn-ghost w-full" @click="reset">{{ t("totp.scanDifferent") }}</button>
     </template>
   </div>
 </template>

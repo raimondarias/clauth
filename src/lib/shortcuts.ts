@@ -11,13 +11,13 @@ export function modShortcut(key: string): string {
 }
 
 export const SHORTCUTS = [
-  { keys: modShortcut("N"), label: "New password" },
-  { keys: modShortcut("L"), label: "Lock the vault" },
-  { keys: modShortcut("K"), label: "Search" },
-  { keys: modShortcut("P"), label: "Quick search" },
-  ...(isMobile ? [] : [{ keys: isMac ? "⌘⇧Space" : "Ctrl+Shift+Space", label: "Quick search from anywhere" }]),
-  { keys: "↑ / ↓", label: "Move through the vault list" },
-  { keys: "Enter", label: "Copy the selected password" },
+  { keys: modShortcut("N"), labelKey: "shortcuts.newPassword" },
+  { keys: modShortcut("L"), labelKey: "shortcuts.lockVault" },
+  { keys: modShortcut("K"), labelKey: "shortcuts.search" },
+  { keys: modShortcut("P"), labelKey: "shortcuts.quickSearch" },
+  ...(isMobile ? [] : [{ keys: isMac ? "⌘⇧Space" : "Ctrl+Shift+Space", labelKey: "shortcuts.quickSearchAnywhere" }]),
+  { keys: "↑ / ↓", labelKey: "shortcuts.moveList" },
+  { keys: "Enter", labelKey: "shortcuts.copySelected" },
 ];
 
 interface ListActions {

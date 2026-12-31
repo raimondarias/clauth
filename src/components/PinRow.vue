@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Grid3x3 } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import PasswordField from "./PasswordField.vue";
@@ -8,6 +9,7 @@ import { useVaultStore } from "@/stores/vault";
 import { toast } from "@/lib/toast";
 
 const vault = useVaultStore();
+const { t } = useI18n();
 const open = ref(false);
 const password = ref("");
 const pin = ref("");
@@ -36,7 +38,7 @@ async function onSubmit() {
   working.value = true;
   try {
     await vault.setPin(password.value, pin.value);
-    toast("PIN set. Use it the next time you lock.", "success");
+    toast(t("pin.setToast"), "success");
     open.value = false;
   } catch (e) {
     error.value = vault.errMessage(e);
@@ -52,21 +54,22 @@ onMounted(() => void vault.refreshPin());
   <div class="row">
     <span class="row-icon"><Grid3x3 class="h-4.5 w-4.5" /></span>
     <div class="min-w-0 flex-1">
-      <p class="text-[15px] text-zinc-100">Unlock with a PIN</p>
-      <p class="text-[13px] text-zinc-500">After locking. Your password is still needed when Clauth starts</p>
+      <p class="text-[15px] text-zinc-100">{{ t("pin.title") }}</p>
+      <p class="text-[13px] text-zinc-500">{{ t("pin.description") }}</p>
     </div>
-    <Switch :model-value="vault.pin.enabled" label="Unlock with a PIN" @update:model-value="onSwitch" />
+    <Switch :model-value="vault.pin.enabled" :label="t('pin.title')" @update:model-value="onSwitch" />
 
-    <Modal v-if="open" title="Set a PIN" :busy="working" @close="!working && (open = false)">
+    <Modal v-if="open" :title="t('pin.setTitle')" :busy="working" @close="!working && (open = false)">
       <form class="space-y-4 overflow-y-auto px-5 pt-2 pb-6 sm:px-6" @submit.prevent="onSubmit">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-        <PasswordField v-model="password" label="Your master password" autocomplete="current-password" />
+        <PasswordField v-model="password" :label="t('password.yourMasterPassword')" autocomplete="current-password" />
         <div v-for="field in ['pin', 'confirm']" :key="field">
-          <label class="field-label" :for="`quick-${field}`">{{ field === "pin" ? "New PIN (4 to 8 digits)" : "Repeat it" }}</label>
+          <label class="field-label" :for="`quick-${field}`">{{ field === "pin" ? t("pin.newPin") : t("unlock.repeatIt") }}</label>
           <input
             :id="`quick-${field}`"
             :value="field === 'pin' ? pin : confirm"
             type="password"
+            dir="ltr"
             inputmode="numeric"
             autocomplete="off"
             maxlength="8"
@@ -74,7 +77,7 @@ onMounted(() => void vault.refreshPin());
             @input="(field === 'pin' ? (pin = ($event.target as HTMLInputElement).value) : (confirm = ($event.target as HTMLInputElement).value))"
           />
         </div>
-        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!ready">Set PIN</button>
+        <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!ready">{{ t("pin.setPin") }}</button>
       </form>
     </Modal>
   </div>

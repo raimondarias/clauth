@@ -4,12 +4,14 @@ import { Check, ChevronDown, FolderMinus, FolderPlus, Plus } from "lucide-vue-ne
 import GroupIcon from "./GroupIcon.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
+import { useI18n } from "vue-i18n";
 import type { VaultItem } from "@/lib/types";
 
 /** "Group" chip of an item, with a menu to move it. */
 const props = defineProps<{ item: VaultItem }>();
 const vault = useVaultStore();
 const ui = useUiStore();
+const { t } = useI18n();
 
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
@@ -87,11 +89,11 @@ function newGroup() {
     >
       <GroupIcon v-if="item.folder" :name="item.folder" class="h-3.5 w-3.5" />
       <FolderPlus v-else class="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-      <span class="truncate">{{ item.folder || "Group" }}</span>
+      <span class="truncate" dir="auto">{{ item.folder || t("groupMenu.group") }}</span>
       <ChevronDown class="h-3 w-3 shrink-0 text-zinc-500" />
     </button>
 
-    <div v-if="open" role="menu" aria-label="Move to group" class="anim-fade absolute top-full left-0 z-30 mt-1.5 max-h-64 w-56 overflow-y-auto rounded-xl bg-panel-2 p-1 shadow-pop">
+    <div v-if="open" role="menu" :aria-label="t('groupMenu.moveToGroup')" class="anim-fade absolute top-full start-0 z-30 mt-1.5 max-h-64 w-56 overflow-y-auto rounded-xl bg-panel-2 p-1 shadow-pop">
       <button
         v-for="g in vault.groups"
         :key="g.name"
@@ -102,15 +104,15 @@ function newGroup() {
         @click="move(g.name)"
       >
         <GroupIcon :name="g.name" class="h-4 w-4" />
-        <span class="truncate">{{ g.name }}</span>
-        <Check v-if="item.folder === g.name" class="ml-auto h-4 w-4 shrink-0 text-accent-2" />
+        <span class="truncate" dir="auto">{{ g.name }}</span>
+        <Check v-if="item.folder === g.name" class="ms-auto h-4 w-4 shrink-0 text-accent-2" />
       </button>
       <button type="button" role="menuitemradio" :aria-checked="!item.folder" class="nav-row w-full py-2 hover:bg-panel-3" @click="move(undefined)">
-        <FolderMinus class="h-4 w-4 shrink-0" /> None
-        <Check v-if="!item.folder" class="ml-auto h-4 w-4 shrink-0 text-accent-2" />
+        <FolderMinus class="h-4 w-4 shrink-0" /> {{ t("groupMenu.none") }}
+        <Check v-if="!item.folder" class="ms-auto h-4 w-4 shrink-0 text-accent-2" />
       </button>
       <button type="button" role="menuitem" class="nav-row w-full py-2 text-accent-2 hover:bg-panel-3" @click="newGroup">
-        <Plus class="h-4 w-4 shrink-0" /> New group…
+        <Plus class="h-4 w-4 shrink-0" /> {{ t("groupMenu.newGroup") }}
       </button>
     </div>
   </div>

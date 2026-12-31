@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { assessPassword } from "@/lib/strength";
+import { formatNumber } from "@/lib/i18n";
 
 const props = defineProps<{ password: string; min?: number }>();
+const { t } = useI18n();
 const result = computed(() => assessPassword(props.password));
 const missing = computed(() => Math.max((props.min ?? 0) - props.password.length, 0));
 
@@ -22,7 +25,7 @@ const textColors = ["text-rose2", "text-amber2", "text-amber2", "text-mint", "te
     </div>
     <p class="mt-1.5 flex justify-between gap-2 text-xs">
       <span :class="textColors[result.score]">{{ result.label }}</span>
-      <span v-if="missing" class="text-zinc-500">{{ missing }} more character{{ missing === 1 ? "" : "s" }} needed</span>
+      <span v-if="missing" class="text-zinc-500">{{ t("strength.moreChars", { count: formatNumber(missing) }, missing) }}</span>
     </p>
   </div>
 </template>

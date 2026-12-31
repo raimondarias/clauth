@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { ShieldCheck, Plus, Pencil, Trash2, SearchX, Eye, EyeOff, Pin, PinOff } from "lucide-vue-next";
 import CopyGlyph from "@/components/CopyGlyph.vue";
 import CountdownRing from "@/components/CountdownRing.vue";
@@ -15,6 +16,7 @@ import type { TotpNow, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const { t } = useI18n();
 const { copied, run } = useCopied();
 
 const codes = ref<Record<string, TotpNow>>({});
@@ -89,10 +91,14 @@ function subtitle(item: VaultItem): string {
   return item.totp?.account?.trim() || item.username || (item.title !== displayName(item) ? item.title : "");
 }
 
+function subtitleLtr(item: VaultItem): boolean {
+  return !!(item.totp?.account?.trim() || item.username);
+}
+
 async function copyCode(item: VaultItem): Promise<boolean> {
   const code = codes.value[item.id]?.code;
-  if (code) return copyText(code, "Code copied");
-  toast("Code not ready yet", "error");
+  if (code) return copyText(code, t("copy.codeCopied"));
+  toast(t("auth.codeNotReady"), "error");
   return false;
 }
 </script>
@@ -101,13 +107,13 @@ async function copyCode(item: VaultItem): Promise<boolean> {
   <div class="flex h-full flex-col overflow-y-auto">
     <div class="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pt-2 pb-8 sm:px-6">
       <div class="flex items-center justify-between gap-3">
-        <h1 class="page-title">2FA codes</h1>
+        <h1 class="page-title">{{ t("nav.authenticator") }}</h1>
         <button v-if="totpItems.length" class="btn btn-primary" @click="ui.openEditor({ item: null, kind: 'totp' })">
-          <Plus class="h-4 w-4" /> Add code
+          <Plus class="h-4 w-4" /> {{ t("auth.addCode") }}
         </button>
       </div>
 
-      <div v-if="codeGroups.length" role="group" aria-label="Filter by group" class="-mx-1 mt-3 flex shrink-0 gap-1.5 overflow-x-auto p-1">
+      <div v-if="codeGroups.length" role="group" :aria-label="t('auth.filterByGroup')" class="-mx-1 mt-3 flex shrink-0 gap-1.5 overflow-x-auto p-1">
         <button
           v-for="name in ['', ...codeGroups.map((g) => g.name)]"
           :key="name"
@@ -118,7 +124,7 @@ async function copyCode(item: VaultItem): Promise<boolean> {
           @click="ui.codesGroup = name"
         >
           <GroupIcon v-if="name" :name="name" class="h-3.5 w-3.5" />
-          {{ name || "All" }}
+          {{ name || t("auth.all") }}
         </button>
       </div>
 
@@ -127,12 +133,12 @@ async function copyCode(item: VaultItem): Promise<boolean> {
           <SearchX v-if="ui.query" class="h-7 w-7" />
           <ShieldCheck v-else class="h-7 w-7" />
         </span>
-        <p class="text-lg font-semibold text-zinc-100">{{ ui.query ? "Nothing found" : "No codes yet" }}</p>
+        <p class="text-lg font-semibold text-zinc-100">{{ ui.query ? t("common.nothingFound") : t("auth.noCodesYet") }}</p>
         <p class="max-w-sm text-sm leading-relaxed text-zinc-500">
-          {{ ui.query ? `No match for “${ui.query}”.` : "When a website shows a QR code for 2FA, take a screenshot and add it here." }}
+          {{ ui.query ? t("common.noMatch", { query: ui.query }) : t("auth.emptyBody") }}
         </p>
         <button v-if="!ui.query" class="btn btn-primary btn-lg mt-2" @click="ui.openEditor({ item: null, kind: 'totp' })">
-          <Plus class="h-4 w-4" /> Add your first code
+          <Plus class="h-4 w-4" /> {{ t("auth.addFirstCode") }}
         </button>
       </div>
 
@@ -141,36 +147,37 @@ async function copyCode(item: VaultItem): Promise<boolean> {
           <button
             type="button"
             class="absolute inset-0 z-0 cursor-pointer rounded-2xl"
-            :aria-label="`Copy code for ${displayName(item)}`"
+            :aria-label="t('auth.copyCodeFor', { name: displayName(item) })"
             @click="run(item.id, () => copyCode(item))"
           />
           <div class="pointer-events-none flex items-center gap-3">
             <ItemAvatar :title="displayName(item)" kind="totp" />
             <div class="min-w-0 flex-1">
               <h2 class="flex items-center gap-1.5 text-[15px] font-semibold text-zinc-100">
-                <span class="truncate">{{ displayName(item) }}</span>
-                <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" aria-label="Pinned" />
+                <span class="truncate" dir="auto">{{ displayName(item) }}</span>
+                <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" :aria-label="t('vault.pinned')" />
               </h2>
-              <p class="truncate text-[13px] text-zinc-500">{{ subtitle(item) }}</p>
+              <p class="truncate text-[13px] text-zinc-500" :dir="subtitleLtr(item) ? 'ltr' : 'auto'">{{ subtitle(item) }}</p>
             </div>
             <div class="pointer-events-auto relative z-10 flex shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
-              <button class="icon-btn h-8 w-8" :title="item.pinned ? 'Unpin' : 'Pin to top'" @click="vault.togglePinned(item.id)">
+              <button class="icon-btn h-8 w-8" :title="item.pinned ? t('vault.unpin') : t('vault.pinToTop')" :aria-label="item.pinned ? t('vault.unpin') : t('vault.pinToTop')" @click="vault.togglePinned(item.id)">
                 <PinOff v-if="item.pinned" class="h-3.5 w-3.5" />
                 <Pin v-else class="h-3.5 w-3.5" />
               </button>
-              <button class="icon-btn h-8 w-8" title="Edit" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
-              <button class="icon-btn icon-btn-danger h-8 w-8" title="Move to trash" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
+              <button class="icon-btn h-8 w-8" :title="t('vault.edit')" :aria-label="t('vault.edit')" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
+              <button class="icon-btn icon-btn-danger h-8 w-8" :title="t('auth.moveToTrash')" :aria-label="t('auth.moveToTrash')" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
             </div>
           </div>
 
           <div class="pointer-events-none mt-4 flex items-end justify-between gap-2">
-            <p class="totp-digit font-mono text-[32px] leading-none font-semibold text-zinc-50">
+            <p class="totp-digit font-mono text-[32px] leading-none font-semibold text-zinc-50" dir="ltr">
               {{ shown.has(item.id) && codes[item.id] ? formatCode(codes[item.id].code) : "••• •••" }}
             </p>
             <button
               type="button"
-              class="icon-btn pointer-events-auto relative z-10 ml-auto h-9 w-9"
-              :title="shown.has(item.id) ? 'Hide code' : 'Show code'"
+              class="icon-btn pointer-events-auto relative z-10 ms-auto h-9 w-9"
+              :title="shown.has(item.id) ? t('vault.hideCode') : t('vault.showCode')"
+              :aria-label="shown.has(item.id) ? t('vault.hideCode') : t('vault.showCode')"
               @click="toggleShown(item.id)"
             >
               <EyeOff v-if="shown.has(item.id)" class="h-4 w-4" />
@@ -180,7 +187,7 @@ async function copyCode(item: VaultItem): Promise<boolean> {
           </div>
           <p class="pointer-events-none mt-2 flex items-center gap-1.5 text-xs" :class="copied === item.id ? 'text-mint' : 'text-zinc-600'">
             <CopyGlyph :copied="copied === item.id" />
-            {{ copied === item.id ? "Copied" : "Click to copy" }}
+            {{ copied === item.id ? t("common.copied") : t("auth.clickToCopy") }}
           </p>
         </article>
       </div>

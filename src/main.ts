@@ -6,15 +6,17 @@ import { useSettingsStore } from "./stores/settings";
 import { useVaultStore } from "./stores/vault";
 import { useUpdatesStore } from "./stores/updates";
 import { listenToBackend } from "./lib/backendEvents";
+import { i18n } from "./lib/i18n";
 import "@fontsource-variable/geist";
 import "./assets/main.css";
 
 const app = createApp(App);
 const pinia = createPinia();
 app.use(pinia);
+app.use(i18n);
 app.use(router);
 
-// Apply persisted settings (clipboard timer) before mount.
+// Applies the stored language as well as the other persisted settings.
 useSettingsStore(pinia);
 
 const vault = useVaultStore(pinia);

@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { isMobile, isTauri, tauriUpdateCheck, tauriUpdateInstall, type AvailableUpdate } from "@/lib/api";
 import { toast } from "@/lib/toast";
+import { translate } from "@/lib/i18n";
+import { translateError } from "@/lib/errors";
 
 /** Desktop app updates; phones are updated by their store. */
 export const useUpdatesStore = defineStore("updates", () => {
@@ -17,10 +19,10 @@ export const useUpdatesStore = defineStore("updates", () => {
     message.value = "";
     try {
       available.value = await tauriUpdateCheck();
-      if (!available.value) message.value = quiet ? "" : "You have the latest version";
-      else if (quiet) toast(`Clauth ${available.value.version} is available, see Settings`, "info");
+      if (!available.value) message.value = quiet ? "" : translate("updates.upToDate");
+      else if (quiet) toast(translate("updates.availableToast", { version: available.value.version }), "info");
     } catch (e) {
-      if (!quiet) message.value = String(e);
+      if (!quiet) message.value = translateError(String(e));
     } finally {
       busy.value = null;
     }
@@ -33,7 +35,7 @@ export const useUpdatesStore = defineStore("updates", () => {
     try {
       await tauriUpdateInstall();
     } catch (e) {
-      message.value = String(e);
+      message.value = translateError(String(e));
     } finally {
       busy.value = null;
     }

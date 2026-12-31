@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { CreditCard, KeyRound, RefreshCw, ShieldCheck, StickyNote, ChevronRight } from "lucide-vue-next";
 import PasswordField from "./PasswordField.vue";
 import Switch from "./Switch.vue";
@@ -28,6 +29,7 @@ const emit = defineEmits<{ cancel: []; saved: [] }>();
 const vault = useVaultStore();
 const ui = useUiStore();
 const route = useRoute();
+const { t } = useI18n();
 
 /** The group being looked at, which a new item joins. */
 function filteredGroup(): string {
@@ -83,17 +85,47 @@ const moreOpen = ref(
 const isEdit = computed(() => !!props.item);
 const fromChooser = !props.item && !props.presetKind;
 
-const choices = [
-  { kind: "login" as ItemKind, label: "Password", desc: "For a website or app you sign in to", icon: KeyRound, tint: "bg-accent-soft text-accent-2" },
-  { kind: "totp" as ItemKind, label: "2FA code", desc: "The 6-digit codes some sites ask for", icon: ShieldCheck, tint: "bg-mint/12 text-mint" },
-  { kind: "card" as ItemKind, label: "Card", desc: "A credit or debit card", icon: CreditCard, tint: "bg-amber2/12 text-amber2" },
-  { kind: "note" as ItemKind, label: "Note", desc: "Any private text", icon: StickyNote, tint: "bg-rose2/12 text-rose2" },
-];
+const choices = computed(() => [
+  {
+    kind: "login" as ItemKind,
+    label: t("kinds.login"),
+    desc: t("editor.choiceLoginDesc"),
+    icon: KeyRound,
+    tint: "bg-accent-soft text-accent-2",
+  },
+  {
+    kind: "totp" as ItemKind,
+    label: t("kinds.totp"),
+    desc: t("editor.choiceTotpDesc"),
+    icon: ShieldCheck,
+    tint: "bg-mint/12 text-mint",
+  },
+  {
+    kind: "card" as ItemKind,
+    label: t("kinds.card"),
+    desc: t("editor.choiceCardDesc"),
+    icon: CreditCard,
+    tint: "bg-amber2/12 text-amber2",
+  },
+  {
+    kind: "note" as ItemKind,
+    label: t("kinds.note"),
+    desc: t("editor.choiceNoteDesc"),
+    icon: StickyNote,
+    tint: "bg-rose2/12 text-rose2",
+  },
+]);
 
 const heading = computed(() => {
-  if (!kind.value) return "What do you want to add?";
-  const label = choices.find((c) => c.kind === kind.value)!.label;
-  return `${isEdit.value ? "Edit" : "New"} ${label === "2FA code" ? label : label.toLowerCase()}`;
+  if (!kind.value) return t("editor.whatAdd");
+  const keys: Record<ItemKind, [string, string]> = {
+    login: ["editor.newLogin", "editor.editLogin"],
+    totp: ["editor.newTotp", "editor.editTotp"],
+    card: ["editor.newCard", "editor.editCard"],
+    note: ["editor.newNote", "editor.editNote"],
+  };
+  const [newKey, editKey] = keys[kind.value];
+  return t(isEdit.value ? editKey : newKey);
 });
 
 /** Every editable value, to detect unsaved changes. */
@@ -172,7 +204,7 @@ onMounted(async () => {
       totpSecret: keyReplaced.value ? baseline.totpSecret : totpSecret.value,
     });
   } catch (e) {
-    error.value = `Stored secrets could not be loaded and will be left unchanged. ${vault.errMessage(e)}`;
+    error.value = t("editor.storedSecretsError", { error: vault.errMessage(e) });
   }
 });
 
@@ -234,7 +266,7 @@ function applyTotp({ name, config }: TotpDraft) {
 
 /** "Add" on the setup screen of a new 2FA code saves right away. */
 function addCode(draft: TotpDraft) {
-  title.value = draft.name || draft.config.account || "2FA code";
+  title.value = draft.name || draft.config.account || t("kinds.totp");
   applyTotp(draft);
   void save();
 }
@@ -257,7 +289,7 @@ function deriveFields() {
     else if (!props.item && !url.value.trim() && looksLikeAddress(title.value)) url.value = addressToUrl(title.value);
   } else if (kind.value === "card" && !title.value.trim()) {
     const last = cardNumber.value.replace(/\D/g, "").slice(-4);
-    title.value = last ? `Card ••${last}` : "Card";
+    title.value = last ? t("editor.cardTitle", { last }) : t("kinds.card");
   } else if (kind.value === "note" && !title.value.trim()) {
     title.value = notes.value.trim().split("\n")[0].slice(0, 40);
   }
@@ -270,18 +302,18 @@ async function save() {
   if (setupOpen.value) {
     if (setupDraft.value) applyTotp(setupDraft.value);
     else if (setupDirty.value) {
-      error.value = "Finish or cancel the 2FA code first.";
+      error.value = t("editor.finishTotpFirst");
       return;
     }
   }
   deriveFields();
   if (!title.value.trim()) {
-    error.value = "Give it a name.";
+    error.value = t("editor.giveName");
     return;
   }
   if (kind.value === "totp") showTotp.value = true;
   if (showTotp.value && !totpSecret.value.trim() && !props.item?.hasTotp) {
-    error.value = "Add the 2FA code first.";
+    error.value = t("editor.addTotpFirst");
     return;
   }
   saving.value = true;
@@ -361,7 +393,7 @@ async function save() {
         v-for="c in choices"
         :key="c.kind"
         type="button"
-        class="lift flex items-center gap-4 rounded-2xl bg-panel-2 p-4 text-left shadow-surface hover:bg-panel-3"
+        class="lift flex items-center gap-4 rounded-2xl bg-panel-2 p-4 text-start shadow-surface hover:bg-panel-3"
         @click="choose(c.kind)"
       >
         <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" :class="c.tint">
@@ -371,7 +403,7 @@ async function save() {
           <span class="block text-base font-semibold text-zinc-50">{{ c.label }}</span>
           <span class="block text-sm text-zinc-400">{{ c.desc }}</span>
         </span>
-        <ChevronRight class="h-5 w-5 shrink-0 text-zinc-600" />
+        <ChevronRight class="h-5 w-5 shrink-0 text-zinc-600 rtl:rotate-180" />
       </button>
     </div>
 
@@ -389,142 +421,142 @@ async function save() {
 
         <template v-if="kind === 'login'">
           <div>
-            <label class="field-label" for="item-title">Name or website</label>
-            <input id="item-title" v-model="title" data-autofocus class="field" placeholder="For example github.com" autocomplete="off" />
+            <label class="field-label" for="item-title">{{ t("editor.nameOrWebsite") }}</label>
+            <input id="item-title" v-model="title" data-autofocus class="field" :placeholder="t('editor.placeholderGithub')" autocomplete="off" dir="auto" />
           </div>
           <div>
-            <label class="field-label" for="item-user">Username or email</label>
-            <input id="item-user" v-model="username" class="field" placeholder="you@example.com" autocomplete="username" autocapitalize="off" />
+            <label class="field-label" for="item-user">{{ t("editor.usernameOrEmail") }}</label>
+            <input id="item-user" v-model="username" class="field" :placeholder="t('editor.placeholderEmail')" autocomplete="username" autocapitalize="off" dir="ltr" />
           </div>
           <div>
-            <PasswordField ref="passwordField" v-model="password" label="Password" placeholder="Type one or generate it" autocomplete="new-password" />
+            <PasswordField ref="passwordField" v-model="password" :label="t('vault.password')" :placeholder="t('editor.typeOrGenerate')" autocomplete="new-password" />
             <StrengthMeter class="mt-2" :password="password" />
             <button type="button" class="mt-2 flex cursor-pointer items-center gap-1.5 rounded-lg text-sm font-medium text-accent-2 hover:text-white" @click="generatePassword">
-              <RefreshCw class="h-3.5 w-3.5" /> Generate a strong password
+              <RefreshCw class="h-3.5 w-3.5" /> {{ t("editor.generateStrong") }}
             </button>
           </div>
         </template>
 
         <template v-else-if="kind === 'card'">
           <div>
-            <label class="field-label" for="card-name">Name on card</label>
-            <input id="card-name" v-model="cardholderName" data-autofocus class="field" autocomplete="off" />
+            <label class="field-label" for="card-name">{{ t("vault.nameOnCard") }}</label>
+            <input id="card-name" v-model="cardholderName" data-autofocus class="field" autocomplete="off" dir="auto" />
           </div>
           <div>
-            <label class="field-label" for="card-number">Card number</label>
-            <input id="card-number" :value="cardNumber" class="field field-mono" placeholder="1234 5678 9012 3456" autocomplete="off" inputmode="numeric" @input="onCardNumber" />
+            <label class="field-label" for="card-number">{{ t("vault.cardNumber") }}</label>
+            <input id="card-number" :value="cardNumber" dir="ltr" class="field field-mono" :placeholder="t('editor.placeholderCardNumber')" autocomplete="off" inputmode="numeric" @input="onCardNumber" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="field-label" for="card-expiry">Expiry</label>
-              <input id="card-expiry" :value="cardExpiry" class="field field-mono" placeholder="MM/YY" autocomplete="off" inputmode="numeric" @input="onExpiry" />
+              <label class="field-label" for="card-expiry">{{ t("vault.expiry") }}</label>
+              <input id="card-expiry" :value="cardExpiry" dir="ltr" class="field field-mono" :placeholder="t('editor.placeholderExpiry')" autocomplete="off" inputmode="numeric" @input="onExpiry" />
             </div>
             <div>
-              <label class="field-label" for="card-cvc">CVC</label>
-              <input id="card-cvc" v-model="cardCvc" class="field field-mono" placeholder="123" autocomplete="off" inputmode="numeric" maxlength="4" />
+              <label class="field-label" for="card-cvc">{{ t("vault.cvc") }}</label>
+              <input id="card-cvc" v-model="cardCvc" dir="ltr" class="field field-mono" :placeholder="t('editor.placeholderCvc')" autocomplete="off" inputmode="numeric" maxlength="4" />
             </div>
           </div>
           <div>
-            <label class="field-label" for="item-title">Label <span class="font-normal text-zinc-500">(optional)</span></label>
-            <input id="item-title" v-model="title" class="field" placeholder="For example Travel card" autocomplete="off" />
+            <label class="field-label" for="item-title">{{ t("editor.label") }} <span class="font-normal text-zinc-500">{{ t("editor.optional") }}</span></label>
+            <input id="item-title" v-model="title" class="field" :placeholder="t('editor.placeholderTravel')" autocomplete="off" dir="auto" />
           </div>
         </template>
 
         <template v-else-if="kind === 'note'">
           <div>
-            <label class="field-label" for="item-title">Title</label>
-            <input id="item-title" v-model="title" data-autofocus class="field" placeholder="For example Wi-Fi at home" autocomplete="off" />
+            <label class="field-label" for="item-title">{{ t("editor.title") }}</label>
+            <input id="item-title" v-model="title" data-autofocus class="field" :placeholder="t('editor.placeholderWifi')" autocomplete="off" dir="auto" />
           </div>
           <div>
-            <label class="field-label" for="item-notes">Text</label>
-            <textarea id="item-notes" v-model="notes" class="field min-h-40 resize-y" placeholder="Write anything private" />
+            <label class="field-label" for="item-notes">{{ t("editor.text") }}</label>
+            <textarea id="item-notes" v-model="notes" class="field min-h-40 resize-y" :placeholder="t('editor.placeholderPrivate')" dir="auto" />
           </div>
         </template>
 
         <template v-else-if="isEdit">
           <div>
-            <label class="field-label" for="item-title">Name</label>
-            <input id="item-title" v-model="title" data-autofocus class="field" autocomplete="off" />
+            <label class="field-label" for="item-title">{{ t("editor.name") }}</label>
+            <input id="item-title" v-model="title" data-autofocus class="field" autocomplete="off" dir="auto" />
           </div>
           <div>
-            <label class="field-label" for="totp-account">Account</label>
-            <input id="totp-account" v-model="totpAccount" class="field" autocomplete="off" />
+            <label class="field-label" for="totp-account">{{ t("editor.account") }}</label>
+            <input id="totp-account" v-model="totpAccount" class="field" autocomplete="off" dir="ltr" />
           </div>
           <div v-if="!setupOpen" class="flex items-center gap-3 rounded-2xl bg-panel-2 px-4 py-3 shadow-surface">
             <ShieldCheck class="h-5 w-5 shrink-0 text-mint" />
-            <p class="flex-1 text-sm text-zinc-300">{{ keyReplaced ? "New key ready. Press Save." : "The secret key stays hidden." }}</p>
-            <button type="button" class="btn btn-secondary btn-sm" @click="setupOpen = true">Replace key</button>
+            <p class="flex-1 text-sm text-zinc-300">{{ keyReplaced ? t("editor.newKeyReady") : t("editor.secretHidden") }}</p>
+            <button type="button" class="btn btn-secondary btn-sm" @click="setupOpen = true">{{ t("editor.replaceKey") }}</button>
           </div>
           <div v-else class="space-y-2">
             <TotpSetup
               :default-name="title"
               :default-account="totpAccount"
-              submit-label="Use this key"
+              :submit-label="t('editor.useThisKey')"
               @submit="applyTotp"
               @draft="setupDraft = $event"
               @dirty="setupDirty = $event"
               @migrated="onMigrated"
             />
-            <button type="button" class="btn btn-ghost w-full" @click="closeSetup">Keep the current key</button>
+            <button type="button" class="btn btn-ghost w-full" @click="closeSetup">{{ t("editor.keepCurrentKey") }}</button>
           </div>
         </template>
 
-        <Disclosure v-if="kind !== 'totp' || isEdit" v-model="moreOpen" label="More options">
+        <Disclosure v-if="kind !== 'totp' || isEdit" v-model="moreOpen" :label="t('editor.moreOptions')">
           <div class="space-y-4">
             <div v-if="kind === 'login'">
-              <label class="field-label" for="item-url">Website</label>
-              <input id="item-url" v-model="url" class="field" placeholder="https://example.com" autocomplete="off" inputmode="url" autocapitalize="off" />
+              <label class="field-label" for="item-url">{{ t("vault.website") }}</label>
+              <input id="item-url" v-model="url" class="field" :placeholder="t('editor.placeholderUrl')" autocomplete="off" inputmode="url" autocapitalize="off" dir="ltr" />
             </div>
 
             <div v-if="kind === 'login'">
-              <span class="field-label">Two-factor code (2FA)</span>
+              <span class="field-label">{{ t("editor.twoFactorCode") }}</span>
               <template v-if="setupOpen">
                 <TotpSetup
                   :default-name="title"
                   :default-account="username"
-                  submit-label="Add to this password"
+                  :submit-label="t('editor.addToPassword')"
                   @submit="applyTotp"
                   @draft="setupDraft = $event"
                   @dirty="setupDirty = $event"
                   @migrated="onMigrated"
                 />
-                <button type="button" class="btn btn-ghost mt-2 w-full" @click="closeSetup">Cancel 2FA</button>
+                <button type="button" class="btn btn-ghost mt-2 w-full" @click="closeSetup">{{ t("editor.cancel2fa") }}</button>
               </template>
               <div v-else-if="showTotp" class="flex flex-wrap items-center gap-2 rounded-2xl bg-panel-2 px-4 py-3 shadow-surface">
                 <ShieldCheck class="h-5 w-5 shrink-0 text-mint" />
-                <p class="flex-1 text-sm text-zinc-300">2FA is on</p>
-                <button type="button" class="btn btn-secondary btn-sm" @click="setupOpen = true">Replace key</button>
-                <button type="button" class="btn btn-danger-ghost btn-sm" @click="removeTotp">Remove</button>
+                <p class="flex-1 text-sm text-zinc-300">{{ t("editor.twoFactorOn") }}</p>
+                <button type="button" class="btn btn-secondary btn-sm" @click="setupOpen = true">{{ t("editor.replaceKey") }}</button>
+                <button type="button" class="btn btn-danger-ghost btn-sm" @click="removeTotp">{{ t("editor.remove") }}</button>
               </div>
               <button v-else type="button" class="btn btn-secondary w-full" @click="setupOpen = true">
-                <ShieldCheck class="h-4 w-4" /> Add a 2FA code
+                <ShieldCheck class="h-4 w-4" /> {{ t("editor.add2fa") }}
               </button>
             </div>
 
             <div v-if="kind !== 'note'">
-              <label class="field-label" for="item-notes">Notes</label>
-              <textarea id="item-notes" v-model="notes" class="field min-h-24 resize-y" />
+              <label class="field-label" for="item-notes">{{ t("vault.notes") }}</label>
+              <textarea id="item-notes" v-model="notes" class="field min-h-24 resize-y" dir="auto" />
             </div>
 
             <GroupPicker v-model="folder" />
 
             <div>
-              <label class="field-label" for="item-tags">Tags</label>
-              <input id="item-tags" v-model="tagsText" class="field" placeholder="work, important" autocomplete="off" />
+              <label class="field-label" for="item-tags">{{ t("editor.tags") }}</label>
+              <input id="item-tags" v-model="tagsText" class="field" :placeholder="t('editor.tagsPlaceholder')" autocomplete="off" dir="auto" />
             </div>
 
             <div class="flex items-center justify-between gap-3">
-              <span class="text-sm text-zinc-200">Show in Favorites</span>
-              <Switch v-model="favorite" label="Show in Favorites" />
+              <span class="text-sm text-zinc-200">{{ t("editor.showInFavorites") }}</span>
+              <Switch v-model="favorite" :label="t('editor.showInFavorites')" />
             </div>
           </div>
         </Disclosure>
       </div>
 
       <div v-if="kind !== 'totp' || isEdit" class="flex items-center justify-end gap-2 border-t border-line px-5 py-4 sm:px-6">
-        <button type="button" class="btn btn-ghost" @click="requestClose">Cancel</button>
+        <button type="button" class="btn btn-ghost" @click="requestClose">{{ t("common.cancel") }}</button>
         <button type="submit" class="btn btn-primary min-w-28" :disabled="saving">
-          {{ saving ? "Saving…" : "Save" }}
+          {{ saving ? t("common.saving") : t("common.save") }}
         </button>
       </div>
     </form>
@@ -532,9 +564,9 @@ async function save() {
 
   <ConfirmDialog
     v-if="confirmDiscard"
-    title="Discard changes?"
-    message="Your unsaved changes will be lost."
-    confirm-label="Discard"
+    :title="t('editor.discardTitle')"
+    :message="t('editor.discardMessage')"
+    :confirm-label="t('common.discard')"
     @confirm="emit('cancel')"
     @cancel="confirmDiscard = false"
   />

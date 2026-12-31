@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { setClipboardClearSeconds } from "@/lib/clipboard";
 import { isTauri, tauriSetCloseToTray } from "@/lib/api";
+import { applyLocale } from "@/lib/i18n";
 
 const STORAGE_KEY = "clauth.settings.v1";
 
@@ -16,9 +17,18 @@ interface Settings {
   closeToTray: boolean;
   /** Look for a new version when the app starts. */
   checkUpdates: boolean;
+  /** Interface language code, or "auto" to follow the system language. */
+  language: string;
 }
 
-const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name", closeToTray: false, checkUpdates: true };
+const DEFAULTS: Settings = {
+  autoLockMinutes: 5,
+  clipboardClearSeconds: 45,
+  sort: "name",
+  closeToTray: false,
+  checkUpdates: true,
+  language: "auto",
+};
 
 function load(): Settings {
   try {
@@ -38,8 +48,12 @@ export const useSettingsStore = defineStore("settings", () => {
 
   const closeToTray = ref(initial.closeToTray);
   const checkUpdates = ref(initial.checkUpdates);
+  const language = ref(initial.language);
 
   setClipboardClearSeconds(clipboardClearSeconds.value);
+
+  // Also sets <html lang> and dir before the first frame.
+  watch(language, (value) => applyLocale(value), { immediate: true });
 
   // The backend starts with it off, so apply the stored choice right away.
   watch(
@@ -51,7 +65,7 @@ export const useSettingsStore = defineStore("settings", () => {
   );
 
   watch(
-    [autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates],
+    [autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates, language],
     () => {
       try {
         localStorage.setItem(
@@ -62,6 +76,7 @@ export const useSettingsStore = defineStore("settings", () => {
             sort: sort.value,
             closeToTray: closeToTray.value,
             checkUpdates: checkUpdates.value,
+            language: language.value,
           }),
         );
       } catch {
@@ -72,5 +87,5 @@ export const useSettingsStore = defineStore("settings", () => {
     { immediate: true },
   );
 
-  return { autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates };
+  return { autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates, language };
 });

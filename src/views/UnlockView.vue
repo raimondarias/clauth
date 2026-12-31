@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { Fingerprint, Loader2 } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import DriveRestore from "@/components/DriveRestore.vue";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
+import LanguagePicker from "@/components/LanguagePicker.vue";
 import { useVaultStore } from "@/stores/vault";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
+import { formatNumber } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 
 const vault = useVaultStore();
 const router = useRouter();
+const { t } = useI18n();
 
 const mode = ref<"unlock" | "recovery">("unlock");
 const password = ref("");
@@ -43,6 +47,10 @@ const offerBiometric = computed(
 const offerPin = computed(() => !isCreate.value && mode.value === "unlock" && vault.pin.ready && !skipPin.value);
 onMounted(() => void vault.refreshPin());
 
+const biometricName = computed(() =>
+  vault.biometric.name === "Biometrics" ? t("biometrics.generic") : vault.biometric.name,
+);
+
 async function onPin() {
   if (pinInput.value.length < 4 || vault.busy) return;
   error.value = "";
@@ -65,7 +73,7 @@ async function onBiometric() {
     await router.replace({ name: "vault" });
   } catch (e) {
     const message = vault.errMessage(e);
-    if (message !== "biometric check was cancelled") error.value = message;
+    if (message !== t("errors.biometricCancelled")) error.value = message;
   }
 }
 
@@ -74,17 +82,17 @@ async function onSubmit() {
   try {
     if (isCreate.value) {
       if (password.value.length < MIN_MASTER_PASSWORD_LENGTH) {
-        error.value = `Use at least ${MIN_MASTER_PASSWORD_LENGTH} characters for your master password.`;
+        error.value = t("errors.masterPasswordTooShort", { count: formatNumber(MIN_MASTER_PASSWORD_LENGTH) });
         return;
       }
       if (password.value !== confirm.value) {
-        error.value = "Passwords do not match.";
+        error.value = t("password.mismatch");
         return;
       }
       await vault.createVault(password.value);
     } else if (mode.value === "recovery") {
       await vault.unlockWithRecovery(recoveryInput.value);
-      toast("Unlocked with recovery code — set a new master password", "info");
+      toast(t("unlock.recoveryToast"), "info");
       await router.replace({ name: "settings" });
       return;
     } else {
@@ -99,83 +107,97 @@ async function onSubmit() {
 
 <template>
   <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-ink px-5 py-10">
-    <div class="pointer-events-none absolute -top-48 left-1/2 h-96 w-[40rem] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl" aria-hidden="true" />
+    <div class="pointer-events-none absolute -top-48 inset-x-0 mx-auto h-96 w-[40rem] rounded-full bg-accent/15 blur-3xl" aria-hidden="true" />
+
+    <div class="absolute end-4 top-4 z-10">
+      <LanguagePicker compact />
+    </div>
 
     <div class="anim-pop relative w-full max-w-sm">
       <div class="mb-8 flex flex-col items-center text-center">
         <Logo :size="60" :show-wordmark="false" />
         <h1 class="mt-5 text-2xl font-semibold tracking-tight text-zinc-50">
-          {{ vault.loading ? "Clauth" : isCreate ? "Welcome to Clauth" : mode === "recovery" ? "Use your recovery code" : "Welcome back" }}
+          {{
+            vault.loading
+              ? "Clauth"
+              : isCreate
+                ? t("unlock.welcomeToClauth")
+                : mode === "recovery"
+                  ? t("unlock.useRecoveryCode")
+                  : t("unlock.welcomeBack")
+          }}
         </h1>
         <p v-if="!vault.loading" class="mt-2 text-sm leading-relaxed text-zinc-400">
           {{
             offerPin
-              ? "Enter your PIN to open your vault."
+              ? t("unlock.enterPinBody")
               : isCreate
-              ? "Choose one strong password. It locks everything, and nobody can reset it for you."
-              : mode === "recovery"
-                ? "You will choose a new password next."
-                : "Enter your password to open your vault."
+                ? t("unlock.createBody")
+                : mode === "recovery"
+                  ? t("unlock.recoveryBody")
+                  : t("unlock.enterPasswordBody")
           }}
         </p>
       </div>
 
       <div v-if="vault.loading" class="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400">
-        <Loader2 class="h-4 w-4 animate-spin" /> Loading…
+        <Loader2 class="h-4 w-4 animate-spin" /> {{ t("unlock.loading") }}
       </div>
 
       <form v-else-if="offerPin" class="space-y-4" @submit.prevent="onPin">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
         <button v-if="offerBiometric" type="button" class="btn btn-secondary btn-lg w-full" :disabled="vault.busy" @click="onBiometric">
-          <Fingerprint class="h-5 w-5" /> Unlock with {{ vault.biometric.name }}
+          <Fingerprint class="h-5 w-5" /> {{ t("unlock.unlockWithBiometric", { name: biometricName }) }}
         </button>
         <input
           v-model="pinInput"
           type="password"
+          dir="ltr"
           inputmode="numeric"
           autocomplete="off"
           maxlength="8"
-          aria-label="PIN"
-          placeholder="PIN"
+          :aria-label="t('unlock.pinLabel')"
+          :placeholder="t('unlock.pinLabel')"
           class="field text-center font-mono text-2xl tracking-[0.5em] placeholder:tracking-normal"
           autofocus
           @input="pinInput = pinInput.replace(/\D/g, '')"
         />
         <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="pinInput.length < 4 || vault.busy">
-          <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" /> {{ vault.busy ? "Unlocking…" : "Unlock" }}
+          <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" /> {{ vault.busy ? t("unlock.unlocking") : t("unlock.unlock") }}
         </button>
-        <button type="button" class="btn btn-ghost w-full text-zinc-400" @click="skipPin = true; error = ''">Use master password</button>
+        <button type="button" class="btn btn-ghost w-full text-zinc-400" @click="skipPin = true; error = ''">{{ t("unlock.useMasterPassword") }}</button>
       </form>
 
       <form v-else class="space-y-4" @submit.prevent="onSubmit">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
 
         <button v-if="offerBiometric" type="button" class="btn btn-secondary btn-lg w-full" :disabled="vault.busy" @click="onBiometric">
-          <Fingerprint class="h-5 w-5" /> Unlock with {{ vault.biometric.name }}
+          <Fingerprint class="h-5 w-5" /> {{ t("unlock.unlockWithBiometric", { name: biometricName }) }}
         </button>
 
         <template v-if="isCreate || mode === 'unlock'">
           <div>
             <PasswordField
               v-model="password"
-              :label="isCreate ? 'Master password' : undefined"
-              :placeholder="isCreate ? 'At least 12 characters' : 'Master password'"
+              :label="isCreate ? t('unlock.masterPassword') : undefined"
+              :placeholder="isCreate ? t('unlock.atLeastChars', { count: formatNumber(MIN_MASTER_PASSWORD_LENGTH) }) : t('unlock.masterPassword')"
               :autocomplete="isCreate ? 'new-password' : 'current-password'"
-              :hint="isCreate && !password ? 'A few random words are easy to remember and hard to guess.' : undefined"
+              :hint="isCreate && !password ? t('unlock.hintWords') : undefined"
             />
             <StrengthMeter v-if="isCreate" class="mt-2" :password="password" :min="MIN_MASTER_PASSWORD_LENGTH" />
           </div>
-          <PasswordField v-if="isCreate" v-model="confirm" label="Repeat it" autocomplete="new-password" />
+          <PasswordField v-if="isCreate" v-model="confirm" :label="t('unlock.repeatIt')" autocomplete="new-password" />
         </template>
 
         <div v-else>
-          <label class="field-label" for="recovery-input">Recovery code</label>
+          <label class="field-label" for="recovery-input">{{ t("unlock.recoveryCode") }}</label>
           <textarea
             id="recovery-input"
             v-model="recoveryInput"
+            dir="ltr"
             rows="3"
             class="field field-mono tracking-wider"
-            placeholder="XXXX-XXXX-XXXX-…"
+            :placeholder="t('unlock.recoveryPlaceholder')"
             autocomplete="off"
             spellcheck="false"
           />
@@ -183,8 +205,8 @@ async function onSubmit() {
 
         <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!canSubmit">
           <Loader2 v-if="vault.busy" class="h-4 w-4 animate-spin" />
-          <template v-if="vault.busy">{{ isCreate ? "Creating…" : "Unlocking…" }}</template>
-          <template v-else>{{ isCreate ? "Create vault" : "Unlock" }}</template>
+          <template v-if="vault.busy">{{ isCreate ? t("unlock.creating") : t("unlock.unlocking") }}</template>
+          <template v-else>{{ isCreate ? t("unlock.createVault") : t("unlock.unlock") }}</template>
         </button>
 
         <button
@@ -193,13 +215,13 @@ async function onSubmit() {
           class="btn btn-ghost w-full text-zinc-400"
           @click="mode = mode === 'unlock' ? 'recovery' : 'unlock'; error = ''"
         >
-          {{ mode === "unlock" ? "Forgot your password?" : "Use my password" }}
+          {{ mode === "unlock" ? t("unlock.forgotPassword") : t("unlock.useMyPassword") }}
         </button>
       </form>
 
       <DriveRestore v-if="!vault.loading && isCreate" class="mt-3" @restored="password = ''; confirm = ''; error = ''" />
 
-      <p v-if="vault.mode === 'demo'" class="mt-6 text-center text-xs text-amber2">Demo mode. Sample data only.</p>
+      <p v-if="vault.mode === 'demo'" class="mt-6 text-center text-xs text-amber2">{{ t("unlock.demo") }}</p>
     </div>
   </div>
 </template>

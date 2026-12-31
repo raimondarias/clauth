@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { ChevronRight, PartyPopper, ShieldCheck, ShieldAlert } from "lucide-vue-next";
 import ItemAvatar from "@/components/ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
+import { formatNumber, formatPercent } from "@/lib/i18n";
 import type { HealthReport, VaultItem } from "@/lib/types";
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const { t } = useI18n();
 
 const report = ref<HealthReport | null>(null);
 const error = ref("");
@@ -36,10 +39,10 @@ const weak = computed(() => lookUp(report.value?.weak ?? []));
 const reused = computed(() => (report.value?.reused ?? []).map(lookUp).filter((g) => g.length > 1));
 const sections = computed(() => [
   ...(weak.value.length
-    ? [{ title: "Weak", note: "Short or easy to guess. A generated password fixes it.", groups: [weak.value] }]
+    ? [{ title: t("health.weakTitle"), note: t("health.weakNote"), groups: [weak.value] }]
     : []),
   ...(reused.value.length
-    ? [{ title: "Reused", note: "Each group shares one password. If one site leaks, all of them are open.", groups: reused.value }]
+    ? [{ title: t("health.reusedTitle"), note: t("health.reusedNote"), groups: reused.value }]
     : []),
 ]);
 
@@ -50,10 +53,10 @@ const good = computed(() => {
 });
 const score = computed(() => (checked.value ? Math.floor((good.value / checked.value) * 100) : 100));
 const verdict = computed(() => {
-  if (score.value === 100) return "Excellent";
-  if (score.value >= 80) return "Looking good";
-  if (score.value >= 50) return "Room to improve";
-  return "Needs attention";
+  if (score.value === 100) return t("health.verdictExcellent");
+  if (score.value >= 80) return t("health.verdictGood");
+  if (score.value >= 50) return t("health.verdictImprove");
+  return t("health.verdictAttention");
 });
 const tone = computed(() => (score.value >= 80 ? "text-mint" : "text-amber2"));
 </script>
@@ -61,22 +64,22 @@ const tone = computed(() => (score.value >= 80 ? "text-mint" : "text-amber2"));
 <template>
   <div class="flex h-full flex-col overflow-y-auto">
     <div class="mx-auto w-full max-w-2xl space-y-7 px-4 pt-2 pb-10 sm:px-6">
-      <h1 class="page-title">Password health</h1>
+      <h1 class="page-title">{{ t("nav.passwordHealth") }}</h1>
 
       <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
 
       <template v-else-if="report">
         <div v-if="!checked" class="panel flex flex-col items-center gap-2 px-5 py-10 text-center">
           <ShieldCheck class="h-9 w-9 text-accent-2" />
-          <p class="text-lg font-semibold text-zinc-100">No passwords to check yet</p>
-          <p class="text-sm text-zinc-400">Add a password and it will be checked here.</p>
+          <p class="text-lg font-semibold text-zinc-100">{{ t("health.noPasswordsTitle") }}</p>
+          <p class="text-sm text-zinc-400">{{ t("health.noPasswordsBody") }}</p>
         </div>
 
         <div v-else-if="!sections.length" class="panel flex flex-col items-center gap-2 px-5 py-10 text-center">
           <PartyPopper class="h-9 w-9 text-mint" />
-          <p class="text-lg font-semibold text-zinc-100">All clear</p>
+          <p class="text-lg font-semibold text-zinc-100">{{ t("health.allClear") }}</p>
           <p class="text-sm text-zinc-400">
-            {{ checked === 1 ? "Your password is strong." : `All ${checked} passwords are strong and unique.` }}
+            {{ t("health.allStrong", { count: formatNumber(checked) }, checked) }}
           </p>
         </div>
 
@@ -85,9 +88,11 @@ const tone = computed(() => (score.value >= 80 ? "text-mint" : "text-amber2"));
             <ShieldAlert class="h-9 w-9 shrink-0" :class="tone" />
             <div class="min-w-0 flex-1">
               <p class="text-lg font-semibold text-zinc-100">{{ verdict }}</p>
-              <p class="text-sm text-zinc-400">{{ good }} of {{ checked }} passwords look good</p>
+              <p class="text-sm text-zinc-400">
+                {{ t("health.goodOf", { good: formatNumber(good), count: formatNumber(checked) }, checked) }}
+              </p>
             </div>
-            <p class="text-3xl font-semibold tabular-nums" :class="tone">{{ score }}%</p>
+            <p class="text-3xl font-semibold tabular-nums" :class="tone" dir="ltr">{{ formatPercent(score / 100) }}</p>
           </div>
           <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-panel-3" aria-hidden="true">
             <div class="h-full rounded-full" :class="score >= 80 ? 'bg-mint' : 'bg-amber2'" :style="{ width: `${score}%` }" />
@@ -108,10 +113,10 @@ const tone = computed(() => (score.value >= 80 ? "text-mint" : "text-amber2"));
               >
                 <ItemAvatar :title="item.title" :kind="item.kind" />
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate text-[15px] text-zinc-100">{{ item.title }}</span>
-                  <span class="block truncate text-[13px] text-zinc-500">{{ item.username || item.url }}</span>
+                  <span class="block truncate text-start text-[15px] text-zinc-100" dir="auto">{{ item.title }}</span>
+                  <span class="block truncate text-start text-[13px] text-zinc-500" dir="ltr">{{ item.username || item.url }}</span>
                 </span>
-                <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
+                <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600 rtl:rotate-180" />
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { isTauri } from "./api";
 import { toast } from "./toast";
+import { translate } from "./i18n";
 
 /** Opens a stored website in the system browser. Only http(s) is allowed. */
 export async function openWebsite(raw: string): Promise<void> {
@@ -13,6 +14,6 @@ export async function openWebsite(raw: string): Promise<void> {
       window.open(url.href, "_blank", "noopener,noreferrer");
     }
   } catch {
-    toast("Could not open this address", "error");
+    toast(translate("errors.couldNotOpenAddress"), "error");
   }
 }

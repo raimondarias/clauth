@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import PasswordField from "./PasswordField.vue";
 import StrengthMeter from "./StrengthMeter.vue";
 import { useVaultStore } from "@/stores/vault";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
 import { toast } from "@/lib/toast";
+import { formatNumber } from "@/lib/i18n";
 
 const emit = defineEmits<{ done: [] }>();
 const vault = useVaultStore();
+const { t } = useI18n();
 
 const currentPassword = ref("");
 const newPassword = ref("");
@@ -26,7 +29,7 @@ const canChange = computed(
 async function changePassword() {
   error.value = "";
   if (newPassword.value !== confirmPassword.value) {
-    error.value = "Passwords do not match.";
+    error.value = t("password.mismatch");
     return;
   }
   changing.value = true;
@@ -35,7 +38,7 @@ async function changePassword() {
     currentPassword.value = "";
     newPassword.value = "";
     confirmPassword.value = "";
-    toast("Master password updated", "success");
+    toast(t("password.updatedToast"), "success");
     emit("done");
   } catch (e) {
     error.value = vault.errMessage(e);
@@ -48,15 +51,15 @@ async function changePassword() {
 <template>
   <form class="space-y-4" @submit.prevent="changePassword">
     <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
-    <PasswordField v-if="!vault.needsNewPassword" v-model="currentPassword" label="Current password" autocomplete="current-password" />
+    <PasswordField v-if="!vault.needsNewPassword" v-model="currentPassword" :label="t('password.current')" autocomplete="current-password" />
     <div>
-      <PasswordField v-model="newPassword" label="New password" placeholder="At least 12 characters" autocomplete="new-password" />
+      <PasswordField v-model="newPassword" :label="t('password.new')" :placeholder="t('password.atLeastChars', { count: formatNumber(MIN_MASTER_PASSWORD_LENGTH) })" autocomplete="new-password" />
       <StrengthMeter class="mt-2" :password="newPassword" :min="MIN_MASTER_PASSWORD_LENGTH" />
     </div>
-    <PasswordField v-model="confirmPassword" label="Repeat new password" autocomplete="new-password" />
+    <PasswordField v-model="confirmPassword" :label="t('password.repeatNew')" autocomplete="new-password" />
     <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!canChange">
-      {{ vault.needsNewPassword ? "Set password" : "Change password" }}
+      {{ vault.needsNewPassword ? t("password.setPassword") : t("settings.changePassword") }}
     </button>
-    <p class="text-center text-xs text-zinc-500">Your recovery code keeps working.</p>
+    <p class="text-center text-xs text-zinc-500">{{ t("password.recoveryWorks") }}</p>
   </form>
 </template>

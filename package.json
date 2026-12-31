@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "npm run check:locales && vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
@@ -15,7 +15,8 @@
     "tauri:android:build": "tauri android build",
     "tauri:ios:dev": "tauri ios dev",
     "tauri:ios:build": "tauri ios build",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "check:locales": "node scripts/check-locales.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^6.0.2",
@@ -23,13 +24,16 @@
     "@tauri-apps/plugin-clipboard-manager": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "flag-icons": "^7.10.0",
     "jsqr": "^1.4.0",
     "lucide-vue-next": "^0.469.0",
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
+    "vue-i18n": "^11.7.3",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@intlify/unplugin-vue-i18n": "^11.3.0",
     "@tailwindcss/vite": "^4.0.0",
     "@tauri-apps/cli": "^2",
     "@vitejs/plugin-vue": "^5.2.1",

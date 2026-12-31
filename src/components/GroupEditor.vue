@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { Check, Trash2 } from "lucide-vue-next";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import Modal from "./Modal.vue";
@@ -13,6 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ cancel: []; saved: [name: string]; deleted: [] }>();
 const vault = useVaultStore();
+const { t } = useI18n();
 
 const existing = vault.groups.find((g) => g.name === props.name);
 const name = ref(existing?.name ?? "");
@@ -66,7 +68,7 @@ async function remove() {
 </script>
 
 <template>
-  <Modal :title="props.name === null ? 'New group' : 'Edit group'" :busy="saving" @close="requestClose">
+  <Modal :title="props.name === null ? t('groupEditor.titleNew') : t('groupEditor.titleEdit')" :busy="saving" @close="requestClose">
     <form class="flex min-h-0 flex-col" @submit.prevent="save">
       <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-2 pb-5 sm:px-6">
         <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
@@ -78,16 +80,16 @@ async function remove() {
           >
             <component :is="groupIcon(icon)" class="h-5 w-5" />
           </span>
-          <span class="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-50">{{ name.trim() || "New group" }}</span>
+          <span class="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-50" dir="auto">{{ name.trim() || t("groupEditor.titleNew") }}</span>
         </div>
 
         <div>
-          <label class="field-label" for="group-name">Name</label>
-          <input id="group-name" v-model="name" class="field" placeholder="For example Work" autocomplete="off" maxlength="40" />
+          <label class="field-label" for="group-name">{{ t("editor.name") }}</label>
+          <input id="group-name" v-model="name" class="field" :placeholder="t('groupEditor.placeholder')" autocomplete="off" maxlength="40" dir="auto" />
         </div>
 
-        <div role="group" aria-label="Color">
-          <span class="field-label">Color</span>
+        <div role="group" :aria-label="t('groupEditor.color')">
+          <span class="field-label">{{ t("groupEditor.color") }}</span>
           <div class="grid grid-cols-8 justify-items-center gap-1">
             <button
               v-for="(hex, key) in GROUP_COLORS"
@@ -95,7 +97,7 @@ async function remove() {
               type="button"
               class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-zinc-950 transition-transform duration-150 ease-soft active:scale-90"
               :style="{ background: hex }"
-              :aria-label="String(key)"
+              :aria-label="t(`groupColors.${key}`)"
               :aria-pressed="color === key"
               @click="picked = String(key)"
             >
@@ -104,8 +106,8 @@ async function remove() {
           </div>
         </div>
 
-        <div role="group" aria-label="Icon">
-          <span class="field-label">Icon</span>
+        <div role="group" :aria-label="t('groupEditor.icon')">
+          <span class="field-label">{{ t("groupEditor.icon") }}</span>
           <div class="grid grid-cols-8 justify-items-center gap-1">
             <button
               v-for="(component, key) in GROUP_ICONS"
@@ -114,7 +116,7 @@ async function remove() {
               class="icon-btn"
               :class="icon === key ? 'bg-panel-3' : ''"
               :style="icon === key ? { color: groupColor(color) } : undefined"
-              :aria-label="String(key).replace('-', ' ')"
+              :aria-label="t(`groupIcons.${key}`)"
               :aria-pressed="icon === key"
               @click="icon = String(key)"
             >
@@ -125,12 +127,12 @@ async function remove() {
       </div>
 
       <div class="flex items-center gap-2 border-t border-line px-5 py-4 sm:px-6">
-        <button v-if="props.name !== null" type="button" class="btn btn-danger-ghost -ml-2" :disabled="saving" @click="confirmDelete = true">
-          <Trash2 class="h-4 w-4" /> Delete
+        <button v-if="props.name !== null" type="button" class="btn btn-danger-ghost -ms-2" :disabled="saving" @click="confirmDelete = true">
+          <Trash2 class="h-4 w-4" /> {{ t("common.delete") }}
         </button>
-        <button type="button" class="btn btn-ghost ml-auto" @click="requestClose">Cancel</button>
+        <button type="button" class="btn btn-ghost ms-auto" @click="requestClose">{{ t("common.cancel") }}</button>
         <button type="submit" class="btn btn-primary min-w-24" :disabled="saving">
-          {{ saving ? "Saving…" : "Save" }}
+          {{ saving ? t("common.saving") : t("common.save") }}
         </button>
       </div>
     </form>
@@ -138,17 +140,17 @@ async function remove() {
 
   <ConfirmDialog
     v-if="confirmDiscard"
-    title="Discard changes?"
-    message="Your unsaved changes will be lost."
-    confirm-label="Discard"
+    :title="t('editor.discardTitle')"
+    :message="t('editor.discardMessage')"
+    :confirm-label="t('common.discard')"
     @confirm="emit('cancel')"
     @cancel="confirmDiscard = false"
   />
   <ConfirmDialog
     v-if="confirmDelete"
-    :title="`Delete the group “${props.name}”?`"
-    message="Its items are kept. They just no longer belong to a group."
-    confirm-label="Delete group"
+    :title="t('groupEditor.deleteTitle', { name: props.name })"
+    :message="t('groupEditor.deleteMessage')"
+    :confirm-label="t('groupEditor.deleteConfirm')"
     @confirm="remove"
     @cancel="confirmDelete = false"
   />

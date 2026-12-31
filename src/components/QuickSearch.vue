@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import ItemAvatar from "./ItemAvatar.vue";
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
@@ -13,6 +14,7 @@ const MAX_RESULTS = 50;
 
 const vault = useVaultStore();
 const ui = useUiStore();
+const { t } = useI18n();
 
 const dialog = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
@@ -57,29 +59,33 @@ function subtitle(item: VaultItem): string {
   return item.totp?.account || item.username || item.url || item.folder || "";
 }
 
+function subtitleLtr(item: VaultItem): boolean {
+  return !!(item.totp?.account || item.username || item.url);
+}
+
 function hint(item: VaultItem): string {
-  if (item.kind === "login" && item.hasPassword) return "Copy password";
-  if (item.kind === "totp") return "Copy code";
-  return "Open";
+  if (item.kind === "login" && item.hasPassword) return t("quickSearch.copyPassword");
+  if (item.kind === "totp") return t("quickSearch.copyCode");
+  return t("quickSearch.open");
 }
 
 async function copyCode(item: VaultItem) {
   const { code } = await vault.totpNow(item.id);
   // Locked while waiting: nothing may reach the clipboard.
-  if (vault.unlocked && (await copyText(code, "Code copied"))) close();
+  if (vault.unlocked && (await copyText(code, t("copy.codeCopied")))) close();
 }
 
 async function copyPassword(item: VaultItem) {
   const { password } = await vault.reveal(item.id);
   if (!vault.unlocked) return;
-  if (!password) toast("No password stored", "error");
-  else if (await copyText(password, "Password copied")) close();
+  if (!password) toast(t("copy.noPassword"), "error");
+  else if (await copyText(password, t("copy.passwordCopied"))) close();
 }
 
 async function openItem(item: VaultItem) {
   // Opening another item would throw away what is being edited.
   if (ui.editor || ui.groupEditor) {
-    toast("Finish what you are editing first", "info");
+    toast(t("quickSearch.finishEditing"), "info");
     return;
   }
   close();
@@ -94,7 +100,7 @@ async function run(item: VaultItem | undefined, code = false) {
   try {
     if (code) {
       if (item.hasTotp) await copyCode(item);
-      else toast("No 2FA code for this item", "info");
+      else toast(t("quickSearch.no2fa"), "info");
     } else if (item.kind === "login" && item.hasPassword) await copyPassword(item);
     else if (item.kind === "totp") await copyCode(item);
     else await openItem(item);
@@ -119,14 +125,14 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <div class="overlay anim-fade z-[65] items-start p-3 pt-[10dvh] sm:items-start" @click.self="close">
-    <div ref="dialog" class="anim-pop flex max-h-[75dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-panel shadow-pop" role="dialog" aria-modal="true" aria-label="Quick search">
+    <div ref="dialog" class="anim-pop flex max-h-[75dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-panel shadow-pop" role="dialog" aria-modal="true" :aria-label="t('quickSearch.title')">
       <div class="p-3">
         <input
           v-model="query"
           type="text"
           class="field"
-          placeholder="Search your vault"
-          aria-label="Quick search"
+          :placeholder="t('quickSearch.placeholder')"
+          :aria-label="t('quickSearch.title')"
           role="combobox"
           aria-expanded="true"
           aria-controls="quick-results"
@@ -136,7 +142,7 @@ function onKeydown(e: KeyboardEvent) {
           @keydown="onKeydown"
         />
       </div>
-      <ul id="quick-results" ref="list" role="listbox" aria-label="Results" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <ul id="quick-results" ref="list" role="listbox" :aria-label="t('quickSearch.results')" class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <li
           v-for="(item, i) in results"
           :id="`quick-${item.id}`"
@@ -151,15 +157,15 @@ function onKeydown(e: KeyboardEvent) {
         >
           <ItemAvatar :title="item.title" :kind="item.kind" />
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-[15px] text-zinc-100">{{ item.title }}</span>
-            <span class="block truncate text-[13px] text-zinc-500">{{ subtitle(item) }}</span>
+            <span class="block truncate text-[15px] text-zinc-100" dir="auto">{{ item.title }}</span>
+            <span class="block truncate text-[13px] text-zinc-500" :dir="subtitleLtr(item) ? 'ltr' : 'auto'">{{ subtitle(item) }}</span>
           </span>
           <span v-if="i === index" class="shrink-0 text-xs text-zinc-400">{{ hint(item) }}</span>
         </li>
       </ul>
-      <p v-if="!results.length" class="px-4 pb-5 text-center text-sm text-zinc-500" role="status">Nothing found</p>
+      <p v-if="!results.length" class="px-4 pb-5 text-center text-sm text-zinc-500" role="status">{{ t("common.nothingFound") }}</p>
       <p class="border-t border-line px-4 py-2.5 text-xs text-zinc-500">
-        ↑↓ move · Enter copy or open · {{ modShortcut("Enter") }} copy 2FA code · Esc close
+        {{ t("quickSearch.footer", { mod: modShortcut("Enter") }) }}
       </p>
     </div>
   </div>

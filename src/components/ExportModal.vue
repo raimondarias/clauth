@@ -1,23 +1,26 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { Loader2 } from "lucide-vue-next";
 import Modal from "./Modal.vue";
 import PasswordField from "./PasswordField.vue";
 import { useVaultStore } from "@/stores/vault";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
 import { toast } from "@/lib/toast";
+import { formatNumber } from "@/lib/i18n";
 
 const props = defineProps<{ backup: () => unknown }>();
 const emit = defineEmits<{ close: [] }>();
 const vault = useVaultStore();
+const { t } = useI18n();
 
-const FORMATS = [
-  { value: "backup", label: "Clauth backup", hint: "Encrypted with your master password. Recommended." },
-  { value: "pgp", label: "PGP encrypted", hint: "A CSV sealed with a passphrase, to move your items safely." },
-  { value: "csv", label: "CSV", hint: "For apps that only read CSV." },
-] as const;
+const FORMATS = computed(() => [
+  { value: "backup" as const, label: t("export.formatBackup"), hint: t("export.backupHint") },
+  { value: "pgp" as const, label: t("export.formatPgp"), hint: t("export.pgpHint") },
+  { value: "csv" as const, label: t("export.formatCsv"), hint: t("export.csvHint") },
+]);
 
-const format = ref<(typeof FORMATS)[number]["value"]>("backup");
+const format = ref<"backup" | "pgp" | "csv">("backup");
 const password = ref("");
 const passphrase = ref("");
 const confirm = ref("");
@@ -40,7 +43,7 @@ async function onSubmit() {
       await props.backup();
       emit("close");
     } else if (await vault.exportPlain(format.value, password.value, format.value === "pgp" ? passphrase.value : null)) {
-      toast("Export saved", "success");
+      toast(t("export.savedToast"), "success");
       emit("close");
     }
   } catch (e) {
@@ -52,12 +55,12 @@ async function onSubmit() {
 </script>
 
 <template>
-  <Modal title="Export" :busy="working" @close="!working && emit('close')">
+  <Modal :title="t('export.title')" :busy="working" @close="!working && emit('close')">
     <form class="space-y-4 overflow-y-auto px-5 pt-2 pb-5 sm:px-6" @submit.prevent="onSubmit">
       <p v-if="error" class="alert-error" role="alert">{{ error }}</p>
 
       <fieldset class="space-y-2">
-        <legend class="field-label">File format</legend>
+        <legend class="field-label">{{ t("export.format") }}</legend>
         <label
           v-for="f in FORMATS"
           :key="f.value"
@@ -73,19 +76,19 @@ async function onSubmit() {
       </fieldset>
 
       <p v-if="format === 'csv'" class="rounded-xl bg-amber2/10 px-3.5 py-3 text-sm text-amber2">
-        Anyone who opens a CSV can read every password and 2FA secret in it. Delete it as soon as you are done.
+        {{ t("export.csvWarning") }}
       </p>
 
       <template v-if="format === 'pgp'">
-        <PasswordField v-model="passphrase" label="Passphrase for the file" autocomplete="new-password" :placeholder="`At least ${MIN_MASTER_PASSWORD_LENGTH} characters`" />
-        <PasswordField v-model="confirm" label="Repeat it" autocomplete="new-password" />
+        <PasswordField v-model="passphrase" :label="t('export.passphraseLabel')" autocomplete="new-password" :placeholder="t('export.atLeastChars', { count: formatNumber(MIN_MASTER_PASSWORD_LENGTH) })" />
+        <PasswordField v-model="confirm" :label="t('unlock.repeatIt')" autocomplete="new-password" />
       </template>
 
-      <PasswordField v-if="format !== 'backup'" v-model="password" label="Your master password" autocomplete="current-password" />
+      <PasswordField v-if="format !== 'backup'" v-model="password" :label="t('export.masterPassword')" autocomplete="current-password" />
 
       <button type="submit" class="btn btn-primary btn-lg w-full" :disabled="!ready">
         <Loader2 v-if="working" class="h-4 w-4 animate-spin" />
-        {{ working ? "Exporting…" : "Export" }}
+        {{ working ? t("export.exporting") : t("export.exportButton") }}
       </button>
     </form>
   </Modal>

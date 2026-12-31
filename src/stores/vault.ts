@@ -50,6 +50,8 @@ import { defaultColor, DEFAULT_ICON } from "@/lib/groups";
 import { generatePassphraseLocal, generatePasswordLocal, estimateEntropyBits } from "@/lib/generator";
 import { parseGoogleMigration, parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
 import { toast } from "@/lib/toast";
+import { translate as t, formatNumber } from "@/lib/i18n";
+import { translateError } from "@/lib/errors";
 import { useUiStore } from "@/stores/ui";
 import type {
   AutoBackupStatus,
@@ -77,9 +79,13 @@ export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-function errMessage(e: unknown): string {
+function rawErrorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
+}
+
+function errMessage(e: unknown): string {
+  return translateError(rawErrorMessage(e));
 }
 
 export const useVaultStore = defineStore("vault", () => {
@@ -188,7 +194,7 @@ export const useVaultStore = defineStore("vault", () => {
         await refreshStatus();
       } else {
         // Demo mode: any non-empty password opens the sample vault.
-        if (!password) throw new Error("Enter your master password");
+        if (!password) throw new Error(t("errors.enterMasterPassword"));
         unlocked.value = true;
         exists.value = true;
         if (items.value.length === 0) seedDemo();
@@ -207,7 +213,7 @@ export const useVaultStore = defineStore("vault", () => {
         needsNewPassword.value = true;
         await loadItems();
       } else {
-        if (!code.trim()) throw new Error("Enter your recovery code");
+        if (!code.trim()) throw new Error(t("errors.enterRecoveryCode"));
         unlocked.value = true;
         exists.value = true;
         needsNewPassword.value = true;
@@ -304,14 +310,14 @@ export const useVaultStore = defineStore("vault", () => {
     const code = recoveryCode.value;
     if (!code) return false;
     if (mode !== "tauri") {
-      toast("Saving works in the desktop/mobile app", "info");
+      toast(t("toasts.savingDesktopOnly"), "info");
       return false;
     }
     const { save } = await import("@tauri-apps/plugin-dialog");
     const destination = await save({
-      title: "Save recovery code",
+      title: t("dialogs.saveRecoveryCode"),
       defaultPath: "clauth-recovery-code.txt",
-      filters: [{ name: "Text", extensions: ["txt"] }],
+      filters: [{ name: t("dialogs.filterText"), extensions: ["txt"] }],
     });
     if (!destination) return false;
     await tauriSaveRecoveryCode(destination, code);
@@ -367,7 +373,7 @@ export const useVaultStore = defineStore("vault", () => {
     };
     upsert(stamped);
     await persist();
-    toast(isNew ? "Item created" : "Item saved", "success");
+    toast(t(isNew ? "toasts.itemCreated" : "toasts.itemSaved"), "success");
   }
 
   async function trashItem(id: string) {
@@ -376,7 +382,7 @@ export const useVaultStore = defineStore("vault", () => {
     item.deletedAt = nowSeconds();
     item.updatedAt = nowSeconds();
     await persist();
-    toast("Moved to trash", "success");
+    toast(t("toasts.movedToTrash"), "success");
   }
 
   async function restoreItem(id: string) {
@@ -390,13 +396,13 @@ export const useVaultStore = defineStore("vault", () => {
   async function purgeItem(id: string) {
     items.value = items.value.filter((i) => i.id !== id);
     await persist();
-    toast("Item permanently deleted", "success");
+    toast(t("toasts.itemDeleted"), "success");
   }
 
   async function emptyTrash() {
     items.value = items.value.filter((i) => !i.deletedAt);
     await persist();
-    toast("Trash emptied", "success");
+    toast(t("toasts.trashEmptied"), "success");
   }
 
   async function toggleFavorite(id: string) {
@@ -418,10 +424,10 @@ export const useVaultStore = defineStore("vault", () => {
   /** Trimmed, required and unique regardless of case. */
   function cleanGroupName(name: string, current?: string): string {
     const clean = name.trim();
-    if (!clean) throw new Error("Give the group a name.");
+    if (!clean) throw new Error(t("errors.groupNameRequired"));
     const lower = clean.toLowerCase();
     if (clean !== current && groups.value.some((g) => g.name !== current && g.name.toLowerCase() === lower)) {
-      throw new Error("A group with this name already exists.");
+      throw new Error(t("errors.groupNameExists"));
     }
     return clean;
   }
@@ -430,7 +436,7 @@ export const useVaultStore = defineStore("vault", () => {
     const name = cleanGroupName(group.name);
     storedGroups.value = [...storedGroups.value.filter((g) => g.name !== name), { ...group, name }];
     await persist();
-    toast("Group created", "success");
+    toast(t("toasts.groupCreated"), "success");
     return name;
   }
 
@@ -446,7 +452,7 @@ export const useVaultStore = defineStore("vault", () => {
       useUiStore().renameGroup(current, name);
     }
     await persist();
-    toast("Group saved", "success");
+    toast(t("toasts.groupSaved"), "success");
     return name;
   }
 
@@ -456,7 +462,7 @@ export const useVaultStore = defineStore("vault", () => {
     for (const item of items.value) if (item.folder === name) item.folder = undefined;
     useUiStore().renameGroup(name, "");
     await persist();
-    toast("Group deleted", "success");
+    toast(t("toasts.groupDeleted"), "success");
   }
 
   async function moveToGroup(itemId: string, name: string | undefined) {
@@ -465,7 +471,7 @@ export const useVaultStore = defineStore("vault", () => {
     item.folder = name;
     item.updatedAt = nowSeconds();
     await persist();
-    toast(name ? `Moved to ${name}` : "Removed from group", "success");
+    toast(name ? t("toasts.movedToGroup", { name }) : t("toasts.removedFromGroup"), "success");
   }
 
   async function reveal(id: string): Promise<RevealResult> {
@@ -473,7 +479,7 @@ export const useVaultStore = defineStore("vault", () => {
       return tauriReveal(id);
     }
     const item = items.value.find((i) => i.id === id);
-    if (!item) throw new Error("Item not found");
+    if (!item) throw new Error(t("errors.itemNotFound"));
     return {
       password: item.password,
       cardNumber: item.cardNumber,
@@ -487,7 +493,7 @@ export const useVaultStore = defineStore("vault", () => {
       return tauriTotpNow(id);
     }
     const item = items.value.find((i) => i.id === id);
-    if (!item?.totp) throw new Error("No TOTP configuration");
+    if (!item?.totp) throw new Error(t("errors.itemNoTotp"));
     return totpNowLocal(item.totp);
   }
 
@@ -515,21 +521,21 @@ export const useVaultStore = defineStore("vault", () => {
     if (mode === "tauri") {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({
-        title: "Import passwords / Proton Pass export",
+        title: t("dialogs.importFile"),
         multiple: false,
         filters: [
-          { name: "Proton Pass ZIP / CSV", extensions: ["zip", "csv"] },
-          { name: "All files", extensions: ["*"] },
+          { name: t("dialogs.filterProton"), extensions: ["zip", "csv"] },
+          { name: t("dialogs.filterAllFiles"), extensions: ["*"] },
         ],
       });
       if (!selected || typeof selected !== "string") return null;
       const result = await tauriImportFile(selected, passphrase);
       revision.value = result.revision;
       await loadItems();
-      toast(`Imported ${result.added} item${result.added === 1 ? "" : "s"}`, "success");
+      toast(t("toasts.importedItems", { count: formatNumber(result.added) }, result.added), "success");
       return result;
     }
-    toast("File import works in the desktop/mobile app", "info");
+    toast(t("toasts.fileImportDesktopOnly"), "info");
     return null;
   }
 
@@ -538,7 +544,7 @@ export const useVaultStore = defineStore("vault", () => {
       const result = await tauriImportTotpText(text);
       revision.value = result.revision;
       await loadItems();
-      toast(`Imported ${result.added} code${result.added === 1 ? "" : "s"}`, "success");
+      toast(t("toasts.importedCodes", { count: formatNumber(result.added) }, result.added), "success");
       return result;
     }
     // Demo: parse otpauth / migration lines into sample items.
@@ -566,11 +572,11 @@ export const useVaultStore = defineStore("vault", () => {
           });
         }
       } catch (e) {
-        warnings.push(errMessage(e));
+        warnings.push(translateError(rawErrorMessage(e)));
       }
     }
     for (const it of added) items.value.push(it);
-    if (added.length) toast(`Imported ${added.length} code${added.length === 1 ? "" : "s"}`, "success");
+    if (added.length) toast(t("toasts.importedCodes", { count: formatNumber(added.length) }, added.length), "success");
     return { added: added.length, skipped: 0, warnings };
   }
 
@@ -578,9 +584,9 @@ export const useVaultStore = defineStore("vault", () => {
     if (mode === "tauri") {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const destination = await save({
-        title: "Save encrypted Clauth backup",
+        title: t("dialogs.exportBackup"),
         defaultPath: "clauth-backup.clauth.json",
-        filters: [{ name: "Clauth backup", extensions: ["clauth.json", "json"] }],
+        filters: [{ name: t("dialogs.filterClauthBackup"), extensions: ["clauth.json", "json"] }],
       });
       if (!destination) return;
       await tauriExportBackup(destination);
@@ -589,7 +595,7 @@ export const useVaultStore = defineStore("vault", () => {
       const blob = new Blob(
         [
           JSON.stringify(
-            { format: "clauth-demo-export", warning: "Demo mode sample data — not encrypted, not for real secrets", items: items.value, groups: storedGroups.value },
+            { format: "clauth-demo-export", warning: t("demo.exportWarning"), items: items.value, groups: storedGroups.value },
             null,
             2,
           ),
@@ -603,16 +609,16 @@ export const useVaultStore = defineStore("vault", () => {
       a.click();
       URL.revokeObjectURL(url);
     }
-    toast("Encrypted backup saved", "success");
+    toast(t("toasts.encryptedBackupSaved"), "success");
   }
 
   async function importBackup(): Promise<boolean> {
     if (mode === "tauri") {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({
-        title: "Import encrypted Clauth backup",
+        title: t("dialogs.importBackup"),
         multiple: false,
-        filters: [{ name: "Clauth backup", extensions: ["clauth.json", "json"] }],
+        filters: [{ name: t("dialogs.filterClauthBackup"), extensions: ["clauth.json", "json"] }],
       });
       if (!selected || typeof selected !== "string") return false;
       unlocked.value = false;
@@ -624,10 +630,10 @@ export const useVaultStore = defineStore("vault", () => {
         await refreshBiometric();
       }
       exists.value = true;
-      toast("Backup imported — unlock with its master password", "success");
+      toast(t("toasts.backupImported"), "success");
       return true;
     }
-    toast("Import is available in the desktop/mobile app", "info");
+    toast(t("toasts.importDesktopOnly"), "info");
     return false;
   }
 
@@ -668,11 +674,11 @@ export const useVaultStore = defineStore("vault", () => {
 
   /** Readable export for other apps. Resolves to false if the user cancels. */
   async function exportPlain(format: ExportFormat, password: string, passphrase: string | null): Promise<boolean> {
-    if (mode !== "tauri") throw new Error("Export is available in the desktop/mobile app");
+    if (mode !== "tauri") throw new Error(t("errors.exportDesktopOnly"));
     const { save } = await import("@tauri-apps/plugin-dialog");
     const extension = format === "csv" ? "csv" : "pgp";
     const destination = await save({
-      title: "Export your items",
+      title: t("dialogs.exportItems"),
       defaultPath: format === "csv" ? "clauth-export.csv" : "clauth-export.csv.pgp",
       filters: [{ name: format.toUpperCase(), extensions: [extension] }],
     });
@@ -728,7 +734,7 @@ export const useVaultStore = defineStore("vault", () => {
   async function pickBackupFolder(): Promise<string | null> {
     if (mode !== "tauri") return "/Users/you/Dropbox/Clauth backups";
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const selected = await open({ title: "Choose a folder for automatic backups", directory: true });
+    const selected = await open({ title: t("dialogs.chooseBackupFolder"), directory: true });
     return typeof selected === "string" ? selected : null;
   }
 
