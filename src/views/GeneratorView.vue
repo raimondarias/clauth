@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Copy, RefreshCw, Plus, History } from "lucide-vue-next";
+import { Copy, Eye, EyeOff, RefreshCw, Plus, History } from "lucide-vue-next";
 import StrengthMeter from "@/components/StrengthMeter.vue";
 import Switch from "@/components/Switch.vue";
 import { useVaultStore } from "@/stores/vault";
@@ -13,7 +13,15 @@ const ui = useUiStore();
 
 const tab = ref<"password" | "passphrase">("password");
 const result = ref("");
+// Kept in memory only, and gone when leaving this screen. Hidden by default
+// so that old passwords are not left readable over someone's shoulder.
 const history = ref<string[]>([]);
+const shownEntry = ref<string | null>(null);
+
+function clearHistory() {
+  history.value = [];
+  shownEntry.value = null;
+}
 
 const opts = ref<PasswordOptions>({
   length: 20,
@@ -35,6 +43,7 @@ async function generate() {
     tab.value === "password"
       ? await vault.generatePassword({ ...opts.value })
       : await vault.generatePassphrase(words.value, separator.value);
+  shownEntry.value = null;
   history.value = [result.value, ...history.value.filter((h) => h !== result.value)].slice(0, 8);
 }
 
@@ -161,11 +170,29 @@ const hintCls = "text-xs text-zinc-500";
       </div>
 
       <div v-if="history.length > 1" class="mt-4 panel p-4">
-        <p class="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wide text-zinc-500 uppercase"><History class="h-3.5 w-3.5" /> Recent</p>
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <p class="flex items-center gap-1.5 text-xs font-medium tracking-wide text-zinc-500 uppercase">
+            <History class="h-3.5 w-3.5" /> Recent
+          </p>
+          <button class="btn btn-ghost btn-sm" @click="clearHistory">Clear</button>
+        </div>
         <ul class="space-y-1">
-          <li v-for="h in history" :key="h" class="flex items-center gap-2">
-            <button class="min-w-0 flex-1 truncate text-left font-mono text-sm text-zinc-300 transition-colors duration-150 hover:text-white" :title="h" @click="copyText(h, 'Copied')">{{ h }}</button>
-            <button class="icon-btn" title="Copy" @click="copyText(h, 'Copied')"><Copy class="h-3.5 w-3.5" /></button>
+          <li v-for="(h, i) in history" :key="h" class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-300">
+              {{ shownEntry === h ? h : "••••••••••••" }}
+            </span>
+            <button
+              class="icon-btn"
+              :title="shownEntry === h ? 'Hide' : 'Show'"
+              :aria-label="`${shownEntry === h ? 'Hide' : 'Show'} recent password ${i + 1}`"
+              @click="shownEntry = shownEntry === h ? null : h"
+            >
+              <EyeOff v-if="shownEntry === h" class="h-3.5 w-3.5" />
+              <Eye v-else class="h-3.5 w-3.5" />
+            </button>
+            <button class="icon-btn" title="Copy" :aria-label="`Copy recent password ${i + 1}`" @click="copyText(h, 'Copied')">
+              <Copy class="h-3.5 w-3.5" />
+            </button>
           </li>
         </ul>
       </div>
