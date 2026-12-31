@@ -59,8 +59,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CLAUTH_GOOGLE_CLIENT_ID: ${{ secrets.CLAUTH_GOOGLE_CLIENT_ID }}
           CLAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.CLAUTH_GOOGLE_CLIENT_SECRET }}
+          # Signs the packages the in-app updater installs.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          args: ${{ matrix.args }}
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
           tagName: ${{ github.ref_name }}
           releaseName: Clauth ${{ github.ref_name }}
           releaseBody: See the assets below. Read docs/RELEASING.md for platform notes.

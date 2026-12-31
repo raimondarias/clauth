@@ -14,9 +14,11 @@ interface Settings {
   sort: "name" | "updated";
   /** Keep running in the menu bar / tray when the window is closed. */
   closeToTray: boolean;
+  /** Look for a new version when the app starts. */
+  checkUpdates: boolean;
 }
 
-const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name", closeToTray: false };
+const DEFAULTS: Settings = { autoLockMinutes: 5, clipboardClearSeconds: 45, sort: "name", closeToTray: false, checkUpdates: true };
 
 function load(): Settings {
   try {
@@ -35,6 +37,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const sort = ref<Settings["sort"]>(initial.sort);
 
   const closeToTray = ref(initial.closeToTray);
+  const checkUpdates = ref(initial.checkUpdates);
 
   setClipboardClearSeconds(clipboardClearSeconds.value);
 
@@ -48,7 +51,7 @@ export const useSettingsStore = defineStore("settings", () => {
   );
 
   watch(
-    [autoLockMinutes, clipboardClearSeconds, sort, closeToTray],
+    [autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates],
     () => {
       try {
         localStorage.setItem(
@@ -58,6 +61,7 @@ export const useSettingsStore = defineStore("settings", () => {
             clipboardClearSeconds: clipboardClearSeconds.value,
             sort: sort.value,
             closeToTray: closeToTray.value,
+            checkUpdates: checkUpdates.value,
           }),
         );
       } catch {
@@ -68,5 +72,5 @@ export const useSettingsStore = defineStore("settings", () => {
     { immediate: true },
   );
 
-  return { autoLockMinutes, clipboardClearSeconds, sort, closeToTray };
+  return { autoLockMinutes, clipboardClearSeconds, sort, closeToTray, checkUpdates };
 });

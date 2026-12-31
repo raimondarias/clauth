@@ -317,6 +317,19 @@ export async function tauriExportPlain(args: {
   await invoke("vault_export_plain", args);
 }
 
+export interface AvailableUpdate {
+  version: string;
+  notes: string | null;
+}
+
+export async function tauriUpdateCheck(): Promise<AvailableUpdate | null> {
+  return invoke<AvailableUpdate | null>("update_check");
+}
+
+export async function tauriUpdateInstall(): Promise<void> {
+  await invoke("update_install");
+}
+
 export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {
   await invoke("set_close_to_tray", { enabled });
 }

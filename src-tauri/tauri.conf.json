@@ -28,6 +28,12 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFDMjUyMjk0NTIxNUMyREMKUldUY3doVlNsQ0lsSEY1MWJsajVUL2ZPc1pwaHVadmNzemxnUGw1K3R5SWJiTGVEa2RNYmdxV0YK",
+      "endpoints": ["https://github.com/raimondarias/clauth/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

@@ -62,6 +62,14 @@ bug and report it (see [Reporting](#reporting)).
   recovery code overwrites `.bak`; it does not rewrite `backups/` or
   backups you exported.
 
+## Updates
+
+Desktop builds ask GitHub for the newest release at startup (can be turned
+off) and on demand. That request reveals the IP address to GitHub. A package
+is installed only when the user asks, and only if its signature matches the
+public key built into the app; whoever holds the private key can ship code to
+every installation.
+
 ## Readable exports
 
 PGP and CSV exports contain every secret and ask for the master password

@@ -26,6 +26,7 @@ import Switch from "@/components/Switch.vue";
 import AutoBackupRow from "@/components/AutoBackupRow.vue";
 import GoogleDriveRow from "@/components/GoogleDriveRow.vue";
 import ExportModal from "@/components/ExportModal.vue";
+import UpdatesRow from "@/components/UpdatesRow.vue";
 import ExtensionSettings from "@/components/ExtensionSettings.vue";
 import { isMobile } from "@/lib/api";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -303,6 +304,7 @@ async function onLock() {
       </section>
 
       <div class="panel divide-y divide-line overflow-hidden">
+        <UpdatesRow v-if="!isMobile" />
         <div class="row items-start">
           <span class="row-icon"><Keyboard class="h-4.5 w-4.5" /></span>
           <div class="min-w-0 flex-1 pt-1">

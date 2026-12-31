@@ -20,6 +20,8 @@ mod google;
 #[cfg(desktop)]
 mod quick;
 mod storage;
+#[cfg(desktop)]
+mod updates;
 
 use clauth_core::crypto::EncryptedVault;
 use clauth_core::import::{import_csv, import_proton_zip, import_totp_text, ImportReport};
@@ -666,6 +668,7 @@ pub fn run() {
             quick::show_window(app);
         }))
         .plugin(quick::shortcut_plugin())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(extension::Extension::default())
         .manage(quick::CloseToTray::default())
         .on_window_event(|window, event| {
@@ -756,6 +759,10 @@ pub fn run() {
             import_totp_text_cmd,
             vault_export_backup,
             vault_export_plain,
+            #[cfg(desktop)]
+            updates::update_check,
+            #[cfg(desktop)]
+            updates::update_install,
             vault_import_backup,
             app_info,
         ])

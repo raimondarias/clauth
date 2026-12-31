@@ -28,6 +28,20 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 npm run tauri build -- --target universal-apple-darwin
 ```
 
+## In-app updates
+
+Desktop builds check
+`releases/latest/download/latest.json` and install only packages signed with
+the updater key (public half in `tauri.conf.json`). Before the first release:
+
+- add the private key as the `TAURI_SIGNING_PRIVATE_KEY` repository secret
+  (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has one);
+- keep an offline copy. Without it, installed apps can never be updated.
+
+Updates are seen only once the draft release is **published**, and only if
+the repository (or wherever the endpoint points) is public. Local builds do
+not need the key.
+
 ## Code signing
 
 Releases are **not** signed with a paid certificate yet, so operating
