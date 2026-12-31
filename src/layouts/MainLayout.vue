@@ -49,6 +49,11 @@ function showFilter(value: string) {
   void router.push({ name: "vault" });
 }
 
+/** "Vault" means everything: a filter like Trash must not stick to it. */
+function onPage(name: string) {
+  if (name === "vault") ui.filter = "all";
+}
+
 function editGroup(name: string | null) {
   mobileNavOpen.value = false;
   ui.openGroupEditor({ name });
@@ -108,7 +113,7 @@ watch(
       </div>
 
       <nav class="space-y-1" aria-label="Main">
-        <RouterLink v-for="p in sidebarPages" :key="p.name" :to="{ name: p.name }" class="nav-row" :class="{ 'nav-row-active': route.name === p.name }">
+        <RouterLink v-for="p in sidebarPages" :key="p.name" :to="{ name: p.name }" class="nav-row" :class="{ 'nav-row-active': route.name === p.name }" @click="onPage(p.name)">
           <component :is="p.icon" class="h-4.5 w-4.5" /> {{ p.label }}
         </RouterLink>
       </nav>
@@ -170,6 +175,7 @@ watch(
           v-for="p in pages"
           :key="p.name"
           :to="{ name: p.name }"
+          @click="onPage(p.name)"
           class="flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] transition-colors duration-150"
           :class="route.name === p.name ? 'font-medium text-accent-2' : 'text-zinc-500 hover:text-zinc-200'"
         >
