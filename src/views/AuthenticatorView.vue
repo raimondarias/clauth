@@ -126,7 +126,7 @@ async function copyCode(item: VaultItem): Promise<boolean> {
         </button>
       </div>
 
-      <TransitionGroup v-else tag="div" name="list" class="relative mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <article v-for="item in filtered" :key="item.id" class="lift group panel relative min-w-0 p-4 hover:bg-panel-2">
           <button
             type="button"
@@ -157,7 +157,7 @@ async function copyCode(item: VaultItem): Promise<boolean> {
             {{ copied === item.id ? "Copied" : "Click to copy" }}
           </p>
         </article>
-      </TransitionGroup>
+      </div>
     </div>
   </div>
 </template>

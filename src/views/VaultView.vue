@@ -283,8 +283,8 @@ async function onEmptyTrash() {
       </div>
 
       <div v-show="filtered.length" ref="listEl" class="min-h-0 flex-1 overflow-y-auto">
-        <TransitionGroup tag="ul" name="list" class="relative space-y-1 px-2 pb-4">
-          <li v-for="item in filtered" :key="item.id" :data-id="item.id">
+        <ul class="space-y-1 px-2 pb-4">
+          <li v-for="item in filtered" :key="item.id" :data-id="item.id" class="list-row">
             <button
               class="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left -outline-offset-2 transition-all duration-150 ease-soft active:scale-[0.99]"
               :class="selected?.id === item.id ? 'md:bg-panel-2 md:shadow-surface' : 'hover:bg-panel'"
@@ -303,7 +303,7 @@ async function onEmptyTrash() {
               <ShieldCheck v-if="item.hasTotp && item.kind !== 'totp'" class="h-4 w-4 shrink-0 text-zinc-600" aria-label="Has 2FA" />
             </button>
           </li>
-        </TransitionGroup>
+        </ul>
       </div>
     </section>
 

@@ -317,23 +317,6 @@
   opacity: 0;
 }
 
-/* Lists */
-.list-move,
-.list-enter-active,
-.list-leave-active {
-  transition: opacity 0.2s var(--ease-soft), transform 0.2s var(--ease-soft);
-}
-.list-enter-from,
-.list-leave-to {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.list-leave-active {
-  position: absolute !important;
-  width: calc(100% - 1rem);
-  pointer-events: none;
-}
-
 /* Icon swap (copy -> check) and small reveals */
 .swap-enter-active,
 .swap-leave-active {
@@ -372,6 +355,11 @@
 .drawer-enter-from .drawer-panel,
 .drawer-leave-to .drawer-panel {
   transform: translateX(-100%);
+}
+
+.list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
 }
 
 .totp-digit {
