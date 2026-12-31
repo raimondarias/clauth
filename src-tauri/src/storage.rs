@@ -10,7 +10,7 @@
 //! All of these are encrypted envelopes; no plaintext is ever written.
 
 use clauth_core::crypto::{check_envelope, EncryptedVault};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -52,7 +52,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     // Make the rename itself durable. Not possible on Windows.
     #[cfg(unix)]
     if let Some(parent) = parent {
-        File::open(parent)?.sync_all()?;
+        fs::File::open(parent)?.sync_all()?;
     }
     Ok(())
 }
