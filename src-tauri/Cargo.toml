@@ -28,3 +28,9 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 clauth-core = { path = "../crates/clauth-core" }
 zeroize = "1"
+tauri-plugin-opener = "2"
+
+# Desktop only: neither crate supports Android or iOS.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+arboard = "3"

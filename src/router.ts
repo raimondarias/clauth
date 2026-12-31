@@ -37,6 +37,11 @@ router.beforeEach(async (to) => {
   if (to.name === "unlock") {
     return vault.unlocked ? { name: "vault" } : true;
   }
+  // After a recovery-code unlock nothing can be saved until a new master
+  // password is set, so keep the user on the screen that does it.
+  if (vault.unlocked && vault.needsNewPassword && to.name !== "settings") {
+    return { name: "settings" };
+  }
   if (!vault.unlocked) {
     return { name: "unlock" };
   }

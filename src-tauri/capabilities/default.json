@@ -1,13 +1,24 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Clauth main window permissions. Clipboard + file dialogs only; vault crypto stays in Rust commands.",
-  "windows": ["main"],
+  "description": "Clauth main window permissions. File dialogs and web links only; vault crypto and the clipboard stay in Rust commands.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
-    "clipboard-manager:allow-write-text",
-    "clipboard-manager:allow-read-text",
     "dialog:allow-open",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "http://*"
+        },
+        {
+          "url": "https://*"
+        }
+      ]
+    }
   ]
 }

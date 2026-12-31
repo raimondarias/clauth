@@ -11,6 +11,8 @@ import {
   tauriGetItems,
   tauriImportBackup,
   tauriLock,
+  tauriNewRecoveryCode,
+  tauriSaveRecoveryCode,
   tauriParseOtpauth,
   tauriReveal,
   tauriSaveItems,
@@ -24,6 +26,7 @@ import { seedDemoItems } from "@/lib/demo";
 import { generatePassphraseLocal, generatePasswordLocal, estimateEntropyBits } from "@/lib/generator";
 import { parseGoogleMigration, parseOtpauthUri, totpNow as totpNowLocal } from "@/lib/totp";
 import { toast } from "@/lib/toast";
+import { useUiStore } from "@/stores/ui";
 import type {
   ItemKind,
   PasswordOptions,
@@ -144,11 +147,12 @@ export const useVaultStore = defineStore("vault", () => {
     }
   }
 
-  async function setNewPassword(password: string) {
+  /** `current` is null only right after a recovery-code unlock. */
+  async function setNewPassword(current: string | null, password: string) {
     busy.value = true;
     try {
       if (mode === "tauri") {
-        await tauriSetPassword(password);
+        await tauriSetPassword(current, password);
         needsNewPassword.value = false;
         await refreshStatus();
         await loadItems();
@@ -156,6 +160,36 @@ export const useVaultStore = defineStore("vault", () => {
     } finally {
       busy.value = false;
     }
+  }
+
+  /** Replaces the recovery code; the new one is shown once. */
+  async function newRecoveryCode(password: string) {
+    busy.value = true;
+    try {
+      recoveryCode.value =
+        mode === "tauri" ? await tauriNewRecoveryCode(password) : "DEMO-ONLY-NOT-A-REAL-CODE";
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  /** Returns false if the user dismissed the save dialog. */
+  async function saveRecoveryCode(): Promise<boolean> {
+    const code = recoveryCode.value;
+    if (!code) return false;
+    if (mode !== "tauri") {
+      toast("Saving works in the desktop/mobile app", "info");
+      return false;
+    }
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const destination = await save({
+      title: "Save recovery code",
+      defaultPath: "clauth-recovery-code.txt",
+      filters: [{ name: "Text", extensions: ["txt"] }],
+    });
+    if (!destination) return false;
+    await tauriSaveRecoveryCode(destination, code);
+    return true;
   }
 
   async function lock() {
@@ -170,6 +204,9 @@ export const useVaultStore = defineStore("vault", () => {
     needsNewPassword.value = false;
     items.value = [];
     revision.value = null;
+    // Nothing from the unlocked session may outlive it on screen.
+    recoveryCode.value = null;
+    useUiStore().reset();
   }
 
   function upsert(item: VaultItem) {
@@ -186,7 +223,13 @@ export const useVaultStore = defineStore("vault", () => {
       createdAt: item.createdAt || nowSeconds(),
       updatedAt: nowSeconds(),
       hasPassword:
-        item.password !== undefined ? !!item.password : item.hasPassword || !!item.cardNumber,
+        item.kind === "card"
+          ? item.cardNumber !== undefined
+            ? !!item.cardNumber
+            : item.hasPassword
+          : item.password !== undefined
+            ? !!item.password
+            : item.hasPassword,
       hasTotp: item.hasTotp || !!item.totp?.secret,
     };
     upsert(stamped);
@@ -399,6 +442,8 @@ export const useVaultStore = defineStore("vault", () => {
     unlock,
     unlockWithRecovery,
     setNewPassword,
+    newRecoveryCode,
+    saveRecoveryCode,
     lock,
     saveItem,
     trashItem,

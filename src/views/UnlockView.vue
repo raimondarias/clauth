@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Lock, Loader2, ShieldCheck, Fingerprint, KeyRound, Download, Copy, TriangleAlert } from "lucide-vue-next";
+import { Lock, Loader2, ShieldCheck, Fingerprint, TriangleAlert } from "lucide-vue-next";
 import Logo from "@/components/Logo.vue";
 import PasswordField from "@/components/PasswordField.vue";
 import StrengthMeter from "@/components/StrengthMeter.vue";
 import { useVaultStore } from "@/stores/vault";
 import { MIN_MASTER_PASSWORD_LENGTH } from "@/lib/strength";
-import { copyText } from "@/lib/clipboard";
 import { toast } from "@/lib/toast";
 
 const vault = useVaultStore();
@@ -18,7 +17,6 @@ const password = ref("");
 const confirm = ref("");
 const recoveryInput = ref("");
 const error = ref("");
-const acknowledged = ref(false);
 
 const isCreate = computed(() => !vault.exists);
 const canSubmit = computed(() => {
@@ -47,7 +45,6 @@ async function onSubmit() {
         return;
       }
       await vault.createVault(password.value);
-      // Recovery code modal is rendered by App.vue from vault.recoveryCode.
     } else if (mode.value === "recovery") {
       await vault.unlockWithRecovery(recoveryInput.value);
       toast("Unlocked with recovery code — set a new master password", "info");
@@ -60,26 +57,6 @@ async function onSubmit() {
   } catch (e) {
     error.value = vault.errMessage(e);
   }
-}
-
-function downloadRecovery() {
-  if (!vault.recoveryCode) return;
-  const blob = new Blob(
-    [
-      "CLAUTH RECOVERY CODE\n",
-      "=====================\n\n",
-      `${vault.recoveryCode}\n\n`,
-      "Keep this offline and secret. Anyone with this code can open your vault.\n",
-      "Clauth can never recover it for you.\n",
-    ],
-    { type: "text/plain" },
-  );
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "clauth-recovery-code.txt";
-  a.click();
-  URL.revokeObjectURL(url);
 }
 </script>
 
@@ -185,48 +162,5 @@ function downloadRecovery() {
         Encrypted before it touches disk or cloud.
       </p>
     </div>
-
-    <!-- One-time recovery code sheet -->
-    <Transition name="modal">
-    <div v-if="vault.recoveryCode" class="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4">
-      <div class="modal-card w-full max-w-md rounded-t-2xl border border-line-2 bg-panel p-6 shadow-pop sm:rounded-2xl">
-        <div class="flex items-start gap-3">
-          <span class="rounded-xl bg-amber2/15 p-2.5 text-amber2"><KeyRound class="h-5 w-5" /></span>
-          <div>
-            <h2 class="text-base font-semibold text-zinc-50">Save your recovery code</h2>
-            <p class="mt-0.5 text-sm text-zinc-400">
-              The <strong class="text-zinc-200">only</strong> way back in without your password. Save it offline.
-            </p>
-          </div>
-        </div>
-
-        <div class="mt-4 rounded-xl border border-line bg-panel-2 px-4 py-3.5">
-          <p class="font-mono text-[13px] leading-relaxed break-all text-zinc-100">{{ vault.recoveryCode }}</p>
-        </div>
-
-        <div class="mt-3 flex gap-2">
-          <button class="btn btn-secondary flex-1" @click="copyText(vault.recoveryCode!, 'Copied')">
-            <Copy class="h-4 w-4" /> Copy
-          </button>
-          <button class="btn btn-secondary flex-1" @click="downloadRecovery">
-            <Download class="h-4 w-4" /> Download
-          </button>
-        </div>
-
-        <label class="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-zinc-300">
-          <input v-model="acknowledged" type="checkbox" class="checkbox mt-0.5" />
-          I saved it somewhere safe
-        </label>
-
-        <button
-          class="btn btn-primary mt-5 w-full rounded-xl px-4 py-3"
-          :disabled="!acknowledged"
-          @click="vault.dismissRecoveryCode()"
-        >
-          Continue
-        </button>
-      </div>
-    </div>
-    </Transition>
   </div>
 </template>

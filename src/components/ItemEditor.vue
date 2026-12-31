@@ -24,6 +24,7 @@ const title = ref(props.item?.title ?? props.prefillTitle ?? "");
 const username = ref(props.item?.username ?? "");
 const password = ref<string>(props.prefillPassword ?? "");
 const url = ref(props.item?.url ?? "");
+const cardholderName = ref(props.item?.cardholderName ?? "");
 const cardNumber = ref("");
 const cardExpiry = ref(props.item?.cardExpiry ?? "");
 const cardCvc = ref("");
@@ -33,6 +34,8 @@ const folder = ref(props.item?.folder ?? "");
 const favorite = ref(props.item?.favorite ?? false);
 const saving = ref(false);
 const error = ref("");
+/** False until stored secrets are loaded; unloaded secrets are never overwritten. */
+const secretsLoaded = ref(!props.item);
 
 const showTotp = ref(
   kind.value === "totp" || !!props.item?.totp,
@@ -66,33 +69,26 @@ const inputCls = "field";
 const labelCls = "field-label";
 
 onMounted(async () => {
-  // Editing an existing item: load secrets on demand (Tauri redacts them
-  // from list payloads). In demo mode they are already on the object.
-  if (props.item) {
-    if (props.item.password === undefined && (props.item.hasPassword || props.item.hasTotp)) {
-      try {
-        const revealed = await vault.reveal(props.item.id);
-        password.value = revealed.password ?? "";
-        cardNumber.value = revealed.cardNumber ?? "";
-        cardCvc.value = revealed.cardCvc ?? "";
-        totpSecret.value = revealed.totpSecret ?? "";
-      } catch {
-        /* leave blank; backend preserves stored secrets on save */
-      }
-    } else {
-      password.value = props.item.password ?? "";
-      cardNumber.value = props.item.cardNumber ?? "";
-      cardCvc.value = props.item.cardCvc ?? "";
-      totpSecret.value = props.item.totp?.secret ?? "";
-    }
-    if (kind.value === "card") {
-      cardNumber.value = cardNumber.value || props.item.cardNumber || "";
-    }
-  }
-  if (props.item?.kind === "card") {
-    cardNumber.value = cardNumber.value || props.item.cardNumber || "";
+  // Editing an existing item: load secrets on demand (the app redacts them
+  // from list payloads).
+  if (!props.item) return;
+  try {
+    const revealed = await vault.reveal(props.item.id);
+    password.value = props.prefillPassword || (revealed.password ?? "");
+    cardNumber.value = revealed.cardNumber ?? "";
+    cardCvc.value = revealed.cardCvc ?? "";
+    totpSecret.value = revealed.totpSecret ?? "";
+    secretsLoaded.value = true;
+  } catch (e) {
+    error.value = `Stored secrets could not be loaded and will be left unchanged. ${vault.errMessage(e)}`;
   }
 });
+
+/** `undefined` preserves the stored value, an empty string clears it. */
+function secretValue(value: string): string | undefined {
+  if (secretsLoaded.value) return value;
+  return value || undefined;
+}
 
 async function applyOtpauth() {
   error.value = "";
@@ -166,25 +162,12 @@ async function save() {
       folder: folder.value.trim() || undefined,
       favorite: favorite.value,
       updatedAt: nowSeconds(),
-      // Secrets: only send when the user actually has a value loaded.
-      // Undefined tells the backend "preserve what's stored".
-      password:
-        kind.value === "login"
-          ? password.value === "" && !props.item?.hasPassword
-            ? ""
-            : password.value || undefined
-          : undefined,
-      cardNumber: kind.value === "card" ? cardNumber.value.trim() || undefined : undefined,
+      password: kind.value === "login" ? secretValue(password.value) : undefined,
+      cardholderName: kind.value === "card" ? secretValue(cardholderName.value.trim()) : undefined,
+      cardNumber: kind.value === "card" ? secretValue(cardNumber.value.trim()) : undefined,
       cardExpiry: kind.value === "card" ? cardExpiry.value.trim() || undefined : undefined,
-      cardCvc: kind.value === "card" ? cardCvc.value.trim() || undefined : undefined,
+      cardCvc: kind.value === "card" ? secretValue(cardCvc.value.trim()) : undefined,
     };
-
-    if (kind.value === "login" && password.value === "" && props.item?.hasPassword) {
-      // Revealed password was cleared by user: respect explicit clear only
-      // if they typed then erased — indistinguishable from "reveal failed".
-      // Keep undefined (preserve) to avoid accidental secret loss.
-      item.password = undefined;
-    }
 
     if (kind.value === "totp" || showTotp.value) {
       item.totp = {
@@ -261,6 +244,10 @@ async function save() {
         </template>
 
         <template v-if="kind === 'card'">
+          <div>
+            <label :class="labelCls">Cardholder name</label>
+            <input v-model="cardholderName" :class="inputCls" autocomplete="off" />
+          </div>
           <div>
             <label :class="labelCls">Card number</label>
             <input v-model="cardNumber" :class="inputCls + ' font-mono'" placeholder="1234 5678 9012 3456" autocomplete="off" inputmode="numeric" />

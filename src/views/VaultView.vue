@@ -22,6 +22,7 @@ import {
 import { useVaultStore } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
 import { copyText } from "@/lib/clipboard";
+import { openWebsite } from "@/lib/openUrl";
 import { toast } from "@/lib/toast";
 import type { ItemKind, VaultItem } from "@/lib/types";
 
@@ -124,7 +125,10 @@ onBeforeUnmount(() => {
   if (tickTimer) clearInterval(tickTimer);
 });
 
+// Revealed secrets are cached only while the same, unmodified item is
+// selected: keeping them longer would show or copy a stale password.
 watch(selected, () => {
+  revealed.value = {};
   revealedPassword.value = false;
   confirmPurgeId.value = null;
   void refreshTotp();
@@ -173,14 +177,6 @@ async function copySecret(item: VaultItem, field: "password" | "cardNumber" | "c
   if (field === "cardCvc") {
     const r = await vault.reveal(item.id);
     if (r.cardCvc) return copyText(r.cardCvc, "CVC copied");
-  }
-}
-
-function openUrl(url: string) {
-  try {
-    window.open(url, "_blank", "noopener,noreferrer");
-  } catch {
-    void copyText(url, "URL copied");
   }
 }
 
@@ -316,14 +312,18 @@ function formatTotp(code: string): string {
           <div v-if="selected.url" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
             <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Website</dt>
             <dd class="min-w-0 flex-1 truncate text-sm text-accent-2">{{ selected.url }}</dd>
-            <button class="icon-btn" title="Open" @click="openUrl(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
+            <button class="icon-btn" title="Open" @click="openWebsite(selected.url!)"><ExternalLink class="h-4 w-4" /></button>
             <button class="icon-btn" title="Copy" @click="copySecret(selected, 'url')"><Copy class="h-4 w-4" /></button>
           </div>
 
           <template v-if="selected.kind === 'card'">
+            <div v-if="selected.cardholderName" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
+              <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Name</dt>
+              <dd class="min-w-0 flex-1 truncate text-sm text-zinc-100">{{ selected.cardholderName }}</dd>
+            </div>
             <div v-if="selected.hasPassword" class="flex min-w-0 items-center gap-3 px-4 py-3.5">
               <dt class="w-24 shrink-0 text-xs font-medium tracking-wide text-zinc-500 uppercase">Number</dt>
-              <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">•••• •••• •••• {{ (selected.cardExpiry ? '' : '') }}{{ revealed[`card:${selected.id}`] ? revealed[`card:${selected.id}`].slice(-4) : "••••" }}</dd>
+              <dd class="min-w-0 flex-1 truncate font-mono text-sm text-zinc-100">•••• •••• •••• {{ revealed[`card:${selected.id}`] ? revealed[`card:${selected.id}`].slice(-4) : "••••" }}</dd>
               <button class="icon-btn" title="Copy card number" @click="copySecret(selected, 'cardNumber')"><Copy class="h-4 w-4" /></button>
             </div>
             <div v-if="selected.cardExpiry" class="flex min-w-0 items-center gap-3 px-4 py-3.5">

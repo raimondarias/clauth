@@ -31,5 +31,13 @@ export const useUiStore = defineStore("ui", () => {
     searchInputEl.value?.select();
   }
 
-  return { query, filter, editor, importOpen, searchInputEl, openEditor, closeEditor, focusSearch };
+  /** Forgets everything tied to the unlocked session. */
+  function reset() {
+    query.value = "";
+    filter.value = "all";
+    editor.value = null;
+    importOpen.value = false;
+  }
+
+  return { reset, query, filter, editor, importOpen, searchInputEl, openEditor, closeEditor, focusSearch };
 });

@@ -23,6 +23,9 @@ const vault = useVaultStore();
 const settings = useSettingsStore();
 const router = useRouter();
 
+const currentPassword = ref("");
+const recoveryPassword = ref("");
+const recoveryError = ref("");
 const newPassword = ref("");
 const confirmPassword = ref("");
 const changeError = ref("");
@@ -33,6 +36,7 @@ const canChange = computed(
   () =>
     newPassword.value.length >= MIN_MASTER_PASSWORD_LENGTH &&
     newPassword.value === confirmPassword.value &&
+    (vault.needsNewPassword || currentPassword.value.length > 0) &&
     !changing.value,
 );
 
@@ -44,7 +48,8 @@ async function changePassword() {
   }
   changing.value = true;
   try {
-    await vault.setNewPassword(newPassword.value);
+    await vault.setNewPassword(vault.needsNewPassword ? null : currentPassword.value, newPassword.value);
+    currentPassword.value = "";
     newPassword.value = "";
     confirmPassword.value = "";
     toast("Master password updated", "success");
@@ -52,6 +57,16 @@ async function changePassword() {
     changeError.value = vault.errMessage(e);
   } finally {
     changing.value = false;
+  }
+}
+
+async function onNewRecoveryCode() {
+  recoveryError.value = "";
+  try {
+    await vault.newRecoveryCode(recoveryPassword.value);
+    recoveryPassword.value = "";
+  } catch (e) {
+    recoveryError.value = vault.errMessage(e);
   }
 }
 
@@ -154,6 +169,7 @@ async function onLock() {
 
         <form class="mt-4 space-y-4" @submit.prevent="changePassword">
           <p v-if="changeError" class="alert-error">{{ changeError }}</p>
+          <PasswordField v-if="!vault.needsNewPassword" v-model="currentPassword" label="Current password" autocomplete="current-password" />
           <PasswordField v-model="newPassword" label="New password" placeholder="12+ characters" autocomplete="new-password" />
           <StrengthMeter :password="newPassword" show-checks />
           <PasswordField v-model="confirmPassword" label="Confirm" placeholder="Repeat it" autocomplete="new-password" />
@@ -165,6 +181,22 @@ async function onLock() {
             {{ vault.needsNewPassword ? "Set password" : "Change password" }}
           </button>
           <p class="text-xs text-zinc-600">Recovery code keeps working.</p>
+        </form>
+      </section>
+
+      <section v-if="!vault.needsNewPassword" class="rounded-2xl border border-line bg-panel p-4 sm:p-5" aria-labelledby="rc-h">
+        <h2 id="rc-h" class="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <KeyRound class="h-4 w-4 text-amber2" /> Recovery code
+        </h2>
+        <p class="mt-1 text-sm text-zinc-500">
+          Lost it, or never saved it? Generate a new one. The old code stops working.
+        </p>
+        <form class="mt-3 space-y-3" @submit.prevent="onNewRecoveryCode">
+          <PasswordField v-model="recoveryPassword" label="Current password" autocomplete="current-password" />
+          <p v-if="recoveryError" class="alert-error">{{ recoveryError }}</p>
+          <button type="submit" class="btn btn-secondary" :disabled="!recoveryPassword || vault.busy">
+            Generate new code
+          </button>
         </form>
       </section>
 

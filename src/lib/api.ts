@@ -29,6 +29,7 @@ interface RustItem {
   username?: string;
   password?: string;
   url?: string;
+  cardholder_name?: string;
   card_number?: string;
   card_expiry?: string;
   card_cvc?: string;
@@ -52,6 +53,7 @@ function toFrontend(item: RustItem): VaultItem {
     username: item.username,
     password: item.password,
     url: item.url,
+    cardholderName: item.cardholder_name,
     cardNumber: item.card_number,
     cardExpiry: item.card_expiry,
     cardCvc: item.card_cvc,
@@ -87,6 +89,7 @@ function toRust(item: VaultItem): RustItem {
     // ""      = user explicitly cleared the field.
     password: item.password,
     url: item.url,
+    cardholder_name: item.cardholderName,
     card_number: item.cardNumber,
     card_expiry: item.cardExpiry,
     card_cvc: item.cardCvc,
@@ -135,8 +138,21 @@ export async function tauriUnlockRecovery(code: string): Promise<void> {
   await invoke("vault_unlock_recovery", { recoveryCode: code });
 }
 
-export async function tauriSetPassword(newPassword: string): Promise<void> {
-  await invoke("vault_set_password", { newPassword });
+export async function tauriSetPassword(currentPassword: string | null, newPassword: string): Promise<void> {
+  await invoke("vault_set_password", { currentPassword, newPassword });
+}
+
+export async function tauriNewRecoveryCode(password: string): Promise<string> {
+  const r = await invoke<{ recovery_code: string }>("vault_new_recovery_code", { password });
+  return r.recovery_code;
+}
+
+export async function tauriSaveRecoveryCode(destination: string, recoveryCode: string): Promise<void> {
+  await invoke("recovery_code_save", { destination, recoveryCode });
+}
+
+export async function tauriClipboardCopy(text: string, clearAfterSecs: number): Promise<void> {
+  await invoke("clipboard_copy", { text, clearAfterSecs });
 }
 
 export async function tauriLock(): Promise<void> {

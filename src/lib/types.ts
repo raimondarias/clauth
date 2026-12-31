@@ -24,6 +24,7 @@ export interface VaultItem {
   username?: string;
   password?: string;
   url?: string;
+  cardholderName?: string;
   cardNumber?: string;
   cardExpiry?: string;
   cardCvc?: string;
