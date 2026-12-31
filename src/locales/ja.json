@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "このDriveにClauthのバックアップはありません。",
     "restoreFromDrive": "Google Driveから復元",
-    "restoredToast": "バックアップを復元しました。そのマスターパスワードでロックを解除してください。"
+    "restoredToast": "バックアップを復元しました。そのマスターパスワードでロックを解除してください。",
+    "restore": "復元",
+    "latest": "最新のバックアップを復元",
+    "earlier": "以前のものを選ぶ",
+    "replaceNote": "このデバイス上の内容が置き換えられます。現在の保管庫のコピーは保存され、バックアップのマスターパスワードが必要になります。"
   },
   "extension": {
     "connectBrowsers": "ブラウザーを接続",

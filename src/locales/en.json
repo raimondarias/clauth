@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "No Clauth backups in this Drive.",
     "restoreFromDrive": "Restore from Google Drive",
-    "restoredToast": "Backup restored. Unlock it with its master password."
+    "restoredToast": "Backup restored. Unlock it with its master password.",
+    "restore": "Restore",
+    "latest": "Restore latest backup",
+    "earlier": "Choose an earlier one",
+    "replaceNote": "This replaces what is on this device. A copy of the current vault is kept, and you will need the backup's master password."
   },
   "extension": {
     "connectBrowsers": "Connect browsers",

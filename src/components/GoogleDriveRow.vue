@@ -8,6 +8,8 @@ import { formatDateTime } from "@/lib/i18n";
 import { translateError } from "@/lib/errors";
 import type { GoogleAction } from "@/lib/api";
 import type { GoogleStatus } from "@/lib/types";
+import Modal from "./Modal.vue";
+import DriveRestore from "./DriveRestore.vue";
 
 const vault = useVaultStore();
 const { t } = useI18n();
@@ -15,6 +17,7 @@ const status = ref<GoogleStatus | null>(null);
 const working = ref<GoogleAction | null>(null);
 let poll: ReturnType<typeof setTimeout> | undefined;
 let gone = false;
+const restoreOpen = ref(false);
 
 const lastText = computed(() => {
   if (status.value?.syncing) return t("google.saving");
@@ -82,6 +85,9 @@ onUnmounted(() => {
           <button type="button" class="btn btn-secondary btn-sm" :disabled="!!working || status.syncing" @click="run('google_backup_now')">
             {{ t("google.backupNow") }}
           </button>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!!working || status.syncing" @click="restoreOpen = true">
+            {{ t("driveRestore.restore") }}
+          </button>
           <button type="button" class="btn btn-ghost btn-sm" :disabled="!!working" @click="run('google_disconnect')">{{ t("google.disconnect") }}</button>
         </template>
         <button v-else type="button" class="btn btn-secondary btn-sm" :disabled="!!working" @click="run('google_connect')">
@@ -90,5 +96,9 @@ onUnmounted(() => {
       </div>
       <p v-if="status.email" class="mt-2 text-xs text-zinc-600">{{ t("google.disconnectNote") }}</p>
     </div>
+
+    <Modal v-if="restoreOpen" :title="t('driveRestore.restoreFromDrive')" @close="restoreOpen = false">
+      <DriveRestore replace class="overflow-y-auto px-5 pt-2 pb-6 sm:px-6" />
+    </Modal>
   </div>
 </template>

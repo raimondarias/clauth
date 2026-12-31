@@ -254,16 +254,23 @@ pub struct RestoreList {
     backups: Vec<DriveFile>,
 }
 
-/// Signs in on a device without a vault and lists what can be restored.
+/// Lists what can be restored. A device without a vault signs in first; one
+/// with a vault uses its own link, so it must be unlocked.
 #[tauri::command(async)]
 pub fn google_restore_list(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<RestoreList, String> {
-    if state.path()?.exists() {
-        return Err("a vault already exists on this device".to_string());
-    }
-    let signed_in = state.cloud.sign_in(&app)?;
+    let signed_in = if state.path()?.exists() {
+        let link = current_link(&state)?.ok_or_else(|| "Google is not connected".to_string())?;
+        oauth::SignIn {
+            access_token: oauth::access_token(&link.refresh_token)?,
+            refresh_token: Zeroizing::new(link.refresh_token),
+            email: link.email,
+        }
+    } else {
+        state.cloud.sign_in(&app)?
+    };
     let mut backups = drive::list(&signed_in.access_token)?;
     backups.retain(|f| f.name.starts_with("clauth-"));
     let email = signed_in.email.clone();
@@ -277,9 +284,14 @@ pub fn google_restore_list(
 }
 
 /// Writes the chosen backup as this device's vault. It still opens only with
-/// its own master password or recovery code.
+/// its own master password or recovery code. A vault being replaced must be
+/// unlocked, and is preserved under `backups/`.
 #[tauri::command(async)]
-pub fn google_restore(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn google_restore(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
     let token = lock(&state.cloud.restoring)
         .as_ref()
         .map(|r| r.access_token.clone())
@@ -290,12 +302,19 @@ pub fn google_restore(state: tauri::State<'_, AppState>, id: String) -> Result<(
     check_envelope(&envelope).map_err(|_| "not a supported Clauth backup".to_string())?;
 
     let path = state.path()?;
+    let replacing = path.exists();
+    if replacing {
+        // Fails while locked.
+        current_link(&state)?.ok_or_else(|| "Google is not connected".to_string())?;
+        crate::lock_now(&app)?;
+    }
     let _guard = state.lock_session()?;
-    if path.exists() {
+    if path.exists() != replacing {
         return Err("a vault already exists on this device".to_string());
     }
     biometric::disable(&path)?;
-    storage::save_vault(&path, &envelope)?;
+    state.pin.disarm();
+    storage::replace_vault(&path, &envelope, now_unix())?;
     if let Some(restoring) = lock(&state.cloud.restoring).as_mut() {
         restoring.restored = true;
     }

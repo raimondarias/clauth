@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "Nessun backup di Clauth in questo Drive.",
     "restoreFromDrive": "Ripristina da Google Drive",
-    "restoredToast": "Backup ripristinato. Sbloccalo con la sua password principale."
+    "restoredToast": "Backup ripristinato. Sbloccalo con la sua password principale.",
+    "restore": "Ripristina",
+    "latest": "Ripristina il backup più recente",
+    "earlier": "Scegline uno precedente",
+    "replaceNote": "Sostituisce ciò che si trova su questo dispositivo. Viene conservata una copia della cassaforte attuale e servirà la password principale del backup."
   },
   "extension": {
     "connectBrowsers": "Collega browser",

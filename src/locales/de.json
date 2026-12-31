@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "Keine Clauth-Sicherungen in diesem Drive.",
     "restoreFromDrive": "Aus Google Drive wiederherstellen",
-    "restoredToast": "Sicherung wiederhergestellt. Entsperren Sie sie mit ihrem Master-Passwort."
+    "restoredToast": "Sicherung wiederhergestellt. Entsperren Sie sie mit ihrem Master-Passwort.",
+    "restore": "Wiederherstellen",
+    "latest": "Neueste Sicherung wiederherstellen",
+    "earlier": "Eine ältere wählen",
+    "replaceNote": "Dies ersetzt, was auf diesem Gerät liegt. Eine Kopie des aktuellen Tresors bleibt erhalten, und du brauchst das Master-Passwort der Sicherung."
   },
   "extension": {
     "connectBrowsers": "Browser verbinden",

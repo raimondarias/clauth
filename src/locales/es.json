@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "No hay copias de Clauth en este Drive.",
     "restoreFromDrive": "Restaurar desde Google Drive",
-    "restoredToast": "Copia restaurada. Desbloquéala con su contraseña maestra."
+    "restoredToast": "Copia restaurada. Desbloquéala con su contraseña maestra.",
+    "restore": "Restaurar",
+    "latest": "Restaurar la copia más reciente",
+    "earlier": "Elegir una anterior",
+    "replaceNote": "Esto reemplaza lo que hay en este dispositivo. Se guarda una copia de la caja fuerte actual y necesitarás la contraseña maestra de la copia de seguridad."
   },
   "extension": {
     "connectBrowsers": "Conectar navegadores",

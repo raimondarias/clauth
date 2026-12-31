@@ -99,7 +99,12 @@ pub fn import_backup(path: &Path, source: &Path, now: u64) -> Result<EncryptedVa
     let envelope: EncryptedVault =
         serde_json::from_str(&raw).map_err(|e| format!("not a Clauth backup file: {e}"))?;
     check_envelope(&envelope).map_err(|_| "not a supported Clauth backup file".to_string())?;
+    replace_vault(path, &envelope, now)?;
+    Ok(envelope)
+}
 
+/// Saves `envelope` over the current vault, preserving the latter.
+pub fn replace_vault(path: &Path, envelope: &EncryptedVault, now: u64) -> Result<(), String> {
     if path.exists() {
         let current = fs::read(path).map_err(|e| format!("could not read vault: {e}"))?;
         let dir = path.with_file_name("backups");
@@ -113,8 +118,7 @@ pub fn import_backup(path: &Path, source: &Path, now: u64) -> Result<EncryptedVa
             .map_err(|e| format!("could not preserve the current vault: {e}"))?;
         prune_import_backups(&dir);
     }
-    save_vault(path, &envelope)?;
-    Ok(envelope)
+    save_vault(path, envelope)
 }
 
 /// Best effort: failing to delete an old copy must not fail the import.

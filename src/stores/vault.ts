@@ -702,9 +702,19 @@ export const useVaultStore = defineStore("vault", () => {
     return tauriGoogleRestoreList();
   }
 
+  /** Replaces the vault on this device, if any, and leaves it locked. */
   async function restoreDriveBackup(id: string): Promise<void> {
-    await tauriGoogleRestore(id);
-    await refreshStatus();
+    try {
+      await tauriGoogleRestore(id);
+    } finally {
+      // The backend may have locked before failing.
+      await refreshStatus();
+      await refreshBiometric();
+      if (!unlocked.value) {
+        items.value = [];
+        storedGroups.value = [];
+      }
+    }
   }
 
   /** Weak and reused passwords, as item ids. */

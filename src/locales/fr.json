@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "Aucune sauvegarde Clauth dans ce Drive.",
     "restoreFromDrive": "Restaurer depuis Google Drive",
-    "restoredToast": "Sauvegarde restaurée. Déverrouillez-la avec son mot de passe maître."
+    "restoredToast": "Sauvegarde restaurée. Déverrouillez-la avec son mot de passe maître.",
+    "restore": "Restaurer",
+    "latest": "Restaurer la dernière sauvegarde",
+    "earlier": "Choisir une plus ancienne",
+    "replaceNote": "Cela remplace ce qui se trouve sur cet appareil. Une copie du coffre actuel est conservée, et vous aurez besoin du mot de passe principal de la sauvegarde."
   },
   "extension": {
     "connectBrowsers": "Connecter les navigateurs",

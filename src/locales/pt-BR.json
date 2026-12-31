@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "Nenhum backup do Clauth neste Drive.",
     "restoreFromDrive": "Restaurar do Google Drive",
-    "restoredToast": "Backup restaurado. Desbloqueie-o com sua senha mestre."
+    "restoredToast": "Backup restaurado. Desbloqueie-o com sua senha mestre.",
+    "restore": "Restaurar",
+    "latest": "Restaurar o backup mais recente",
+    "earlier": "Escolher um anterior",
+    "replaceNote": "Isso substitui o que está neste dispositivo. Uma cópia do cofre atual é mantida, e você precisará da senha mestra do backup."
   },
   "extension": {
     "connectBrowsers": "Conectar navegadores",

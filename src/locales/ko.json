@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "이 Drive에 Clauth 백업이 없습니다.",
     "restoreFromDrive": "Google Drive에서 복원",
-    "restoredToast": "백업을 복원했습니다. 해당 마스터 비밀번호로 잠금을 해제하세요."
+    "restoredToast": "백업을 복원했습니다. 해당 마스터 비밀번호로 잠금을 해제하세요.",
+    "restore": "복원",
+    "latest": "최신 백업 복원",
+    "earlier": "이전 백업 선택",
+    "replaceNote": "이 기기의 내용이 대체됩니다. 현재 보관함의 사본은 보관되며, 백업의 마스터 비밀번호가 필요합니다."
   },
   "extension": {
     "connectBrowsers": "브라우저 연결",

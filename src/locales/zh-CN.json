@@ -429,7 +429,11 @@
   "driveRestore": {
     "noBackups": "此 Drive 中没有 Clauth 备份。",
     "restoreFromDrive": "从 Google Drive 恢复",
-    "restoredToast": "备份已恢复。请使用其主密码解锁。"
+    "restoredToast": "备份已恢复。请使用其主密码解锁。",
+    "restore": "恢复",
+    "latest": "恢复最新备份",
+    "earlier": "选择更早的备份",
+    "replaceNote": "这将替换此设备上的内容。当前保险库会保留一份副本，并且需要输入该备份的主密码。"
   },
   "extension": {
     "connectBrowsers": "连接浏览器",
