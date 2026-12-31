@@ -403,6 +403,14 @@ export const useVaultStore = defineStore("vault", () => {
     await persist();
   }
 
+  async function togglePinned(id: string) {
+    const item = items.value.find((i) => i.id === id);
+    if (!item) return;
+    item.pinned = !item.pinned;
+    item.updatedAt = nowSeconds();
+    await persist();
+  }
+
   /** Trimmed, required and unique regardless of case. */
   function cleanGroupName(name: string, current?: string): string {
     const clean = name.trim();
@@ -775,6 +783,7 @@ export const useVaultStore = defineStore("vault", () => {
     purgeItem,
     emptyTrash,
     toggleFavorite,
+    togglePinned,
     reveal,
     totpNow,
     parseOtpauth,

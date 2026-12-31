@@ -32,6 +32,8 @@ export interface VaultItem {
   tags: string[];
   folder?: string;
   favorite: boolean;
+  /** Kept at the top of lists. */
+  pinned?: boolean;
   deletedAt?: number;
   totp?: TotpConfig;
   hasPassword: boolean;

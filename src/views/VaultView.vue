@@ -14,6 +14,7 @@ import {
   SearchX,
   ChevronLeft,
   Plus,
+  Pin,
 } from "lucide-vue-next";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import CopyGlyph from "@/components/CopyGlyph.vue";
@@ -79,10 +80,10 @@ const filtered = computed(() => {
         .includes(q),
     );
   }
-  // Favorites first, then the chosen order.
+  // Pinned first, then the chosen order.
   return [...list].sort(
     (a, b) =>
-      Number(b.favorite) - Number(a.favorite) ||
+      Number(!!b.pinned) - Number(!!a.pinned) ||
       (settings.sort === "updated" ? b.updatedAt - a.updatedAt : 0) ||
       a.title.localeCompare(b.title),
   );
@@ -296,6 +297,7 @@ async function onEmptyTrash() {
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5">
                   <span class="truncate text-[15px] font-medium text-zinc-100">{{ item.title }}</span>
+                  <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" aria-label="Pinned" />
                   <Star v-if="item.favorite" class="h-3 w-3 shrink-0 fill-amber2 text-amber2" />
                 </span>
                 <span class="block truncate text-[13px] text-zinc-500">{{ subtitle(item) }}</span>
@@ -337,6 +339,15 @@ async function onEmptyTrash() {
             <h2 class="truncate text-2xl font-semibold tracking-tight text-zinc-50">{{ selected.title }}</h2>
             <p class="truncate text-sm text-zinc-500">{{ KIND_LABELS[selected.kind] }}</p>
           </div>
+          <button
+            v-if="!selected.deletedAt"
+            class="icon-btn"
+            :title="selected.pinned ? 'Unpin' : 'Pin to top'"
+            :aria-pressed="!!selected.pinned"
+            @click="vault.togglePinned(selected.id)"
+          >
+            <Pin class="h-4.5 w-4.5 transition-all duration-200" :class="selected.pinned ? 'fill-accent-2 text-accent-2' : ''" />
+          </button>
           <button class="icon-btn" :title="selected.favorite ? 'Remove from favorites' : 'Add to favorites'" @click="vault.toggleFavorite(selected.id)">
             <Star class="h-4.5 w-4.5 transition-all duration-200" :class="selected.favorite ? 'fill-amber2 text-amber2' : ''" />
           </button>

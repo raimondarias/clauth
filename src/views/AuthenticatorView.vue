@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ShieldCheck, Plus, Pencil, Trash2, SearchX } from "lucide-vue-next";
+import { ShieldCheck, Plus, Pencil, Trash2, SearchX, Eye, EyeOff, Pin, PinOff } from "lucide-vue-next";
 import CopyGlyph from "@/components/CopyGlyph.vue";
 import CountdownRing from "@/components/CountdownRing.vue";
 import GroupIcon from "@/components/GroupIcon.vue";
@@ -20,8 +20,18 @@ const { copied, run } = useCopied();
 const codes = ref<Record<string, TotpNow>>({});
 let timer: ReturnType<typeof setInterval> | null = null;
 
+/** Codes are hidden until asked for; leaving the page hides them again. */
+const shown = ref(new Set<string>());
+
+function toggleShown(id: string) {
+  if (!shown.value.delete(id)) shown.value.add(id);
+}
+
+// Pinned first; the sort is stable, so the rest keep their order.
 const totpItems = computed(() =>
-  vault.items.filter((i) => !i.deletedAt && (i.kind === "totp" || i.hasTotp)),
+  vault.items
+    .filter((i) => !i.deletedAt && (i.kind === "totp" || i.hasTotp))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)),
 );
 
 const codeGroups = computed(() => vault.groups.filter((g) => totpItems.value.some((i) => i.folder === g.name)));
@@ -137,10 +147,17 @@ async function copyCode(item: VaultItem): Promise<boolean> {
           <div class="pointer-events-none flex items-center gap-3">
             <ItemAvatar :title="displayName(item)" kind="totp" />
             <div class="min-w-0 flex-1">
-              <h2 class="truncate text-[15px] font-semibold text-zinc-100">{{ displayName(item) }}</h2>
+              <h2 class="flex items-center gap-1.5 text-[15px] font-semibold text-zinc-100">
+                <span class="truncate">{{ displayName(item) }}</span>
+                <Pin v-if="item.pinned" class="h-3 w-3 shrink-0 fill-accent-2 text-accent-2" aria-label="Pinned" />
+              </h2>
               <p class="truncate text-[13px] text-zinc-500">{{ subtitle(item) }}</p>
             </div>
             <div class="pointer-events-auto relative z-10 flex shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+              <button class="icon-btn h-8 w-8" :title="item.pinned ? 'Unpin' : 'Pin to top'" @click="vault.togglePinned(item.id)">
+                <PinOff v-if="item.pinned" class="h-3.5 w-3.5" />
+                <Pin v-else class="h-3.5 w-3.5" />
+              </button>
               <button class="icon-btn h-8 w-8" title="Edit" @click="ui.openEditor({ item })"><Pencil class="h-3.5 w-3.5" /></button>
               <button class="icon-btn icon-btn-danger h-8 w-8" title="Move to trash" @click="vault.trashItem(item.id)"><Trash2 class="h-3.5 w-3.5" /></button>
             </div>
@@ -148,8 +165,17 @@ async function copyCode(item: VaultItem): Promise<boolean> {
 
           <div class="pointer-events-none mt-4 flex items-end justify-between gap-2">
             <p class="totp-digit font-mono text-[32px] leading-none font-semibold text-zinc-50">
-              {{ codes[item.id] ? formatCode(codes[item.id].code) : "••• •••" }}
+              {{ shown.has(item.id) && codes[item.id] ? formatCode(codes[item.id].code) : "••• •••" }}
             </p>
+            <button
+              type="button"
+              class="icon-btn pointer-events-auto relative z-10 ml-auto h-9 w-9"
+              :title="shown.has(item.id) ? 'Hide code' : 'Show code'"
+              @click="toggleShown(item.id)"
+            >
+              <EyeOff v-if="shown.has(item.id)" class="h-4 w-4" />
+              <Eye v-else class="h-4 w-4" />
+            </button>
             <CountdownRing v-if="codes[item.id]" :remaining="codes[item.id].remainingSecs" :period="codes[item.id].period" />
           </div>
           <p class="pointer-events-none mt-2 flex items-center gap-1.5 text-xs" :class="copied === item.id ? 'text-mint' : 'text-zinc-600'">

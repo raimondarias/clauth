@@ -38,7 +38,7 @@ const results = computed(() => {
             .toLowerCase()
             .includes(q)),
     )
-    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title))
     .slice(0, MAX_RESULTS);
 });
 const active = computed<VaultItem | undefined>(() => results.value[index.value]);

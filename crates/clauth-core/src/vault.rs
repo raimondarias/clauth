@@ -49,6 +49,9 @@ pub struct VaultItem {
     pub folder: Option<String>,
     #[serde(default)]
     pub favorite: bool,
+    /// Kept at the top of lists.
+    #[serde(default)]
+    pub pinned: bool,
     /// Unix seconds. Trash is a soft delete so undo stays possible.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<u64>,
@@ -83,6 +86,7 @@ impl VaultItem {
             tags: Vec::new(),
             folder: None,
             favorite: false,
+            pinned: false,
             deleted_at: None,
             totp: None,
             has_password_hint: None,
@@ -612,5 +616,21 @@ mod tests {
             });
             assert_eq!(merged.cloud.unwrap().refresh_token, "kept");
         }
+    }
+
+    #[test]
+    fn pinned_survives_a_save_and_defaults_off() {
+        let mut item = VaultItem::new(ItemKind::Login, "a", 1);
+        item.pinned = true;
+        let stored = VaultData::default();
+        let merged = stored.merge_preserving_secrets(VaultData {
+            items: vec![item],
+            ..VaultData::default()
+        });
+        let mut json = serde_json::to_value(&merged.items[0]).unwrap();
+        assert_eq!(json["pinned"], true);
+        // Vaults written before pinning existed.
+        json.as_object_mut().unwrap().remove("pinned");
+        assert!(!serde_json::from_value::<VaultItem>(json).unwrap().pinned);
     }
 }

@@ -47,6 +47,7 @@ interface RustItem {
   tags: string[];
   folder?: string;
   favorite: boolean;
+  pinned?: boolean;
   deleted_at?: number;
   totp?: RustTotp;
   has_password?: boolean;
@@ -71,6 +72,7 @@ function toFrontend(item: RustItem): VaultItem {
     tags: item.tags ?? [],
     folder: item.folder,
     favorite: item.favorite,
+    pinned: item.pinned,
     deletedAt: item.deleted_at,
     totp: item.totp
       ? {
@@ -107,6 +109,7 @@ function toRust(item: VaultItem): RustItem {
     tags: item.tags,
     folder: item.folder,
     favorite: item.favorite,
+    pinned: item.pinned ?? false,
     deleted_at: item.deletedAt,
     totp: item.totp
       ? {
