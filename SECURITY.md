@@ -193,8 +193,8 @@ or physical coercion.
 
 ## Reporting
 
-Until the public launch, report issues privately to the maintainers.
-After launch: `security@clauth.app` (placeholder — update at release).
+Report vulnerabilities privately through GitHub:
+<https://github.com/raimondarias/clauth/security/advisories/new>.
 Please do not open public issues for vulnerabilities. Include the
 vault format version and steps to reproduce; never attach a real vault
 file *plus* its password.
