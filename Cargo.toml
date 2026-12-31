@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/clauth-biometric",
     "crates/clauth-core",
     "src-tauri",
 ]

@@ -10,6 +10,7 @@
 //! never freezes the window. The session mutex is held for the whole of
 //! every mutation, disk write included, so writes cannot interleave.
 
+mod biometric;
 mod clipboard;
 mod storage;
 
@@ -102,7 +103,9 @@ impl AppState {
         guard: &mut Option<VaultSession>,
         envelope: &EncryptedVault,
     ) -> Result<(), String> {
-        storage::save_vault_after_rekey(&self.path()?, envelope).inspect_err(|_| *guard = None)
+        let path = self.path()?;
+        biometric::disable(&path)?;
+        storage::save_vault_after_rekey(&path, envelope).inspect_err(|_| *guard = None)
     }
 }
 
@@ -204,6 +207,55 @@ fn vault_unlock_recovery(
     let mut guard = state.lock_session()?;
     let envelope = storage::read_envelope(&path)?;
     *guard = Some(VaultSession::unlock_with_recovery(&envelope, &recovery_code).map_err(map_err)?);
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct BiometricStatus {
+    /// "Touch ID" or "Windows Hello".
+    pub name: String,
+    pub available: bool,
+    pub enabled: bool,
+}
+
+#[tauri::command(async)]
+fn biometric_status(state: tauri::State<'_, AppState>) -> CmdResult<BiometricStatus> {
+    Ok(BiometricStatus {
+        name: clauth_biometric::NAME.to_string(),
+        available: clauth_biometric::is_available(),
+        enabled: biometric::is_enabled(&state.path()?),
+    })
+}
+
+/// Turning it on requires the master password: an unlocked, unattended
+/// window must not be enough to enrol someone else's finger.
+#[tauri::command(async)]
+fn biometric_enable(state: tauri::State<'_, AppState>, password: String) -> CmdResult<()> {
+    let password = Zeroizing::new(password);
+    let path = state.path()?;
+    state.with_session(|s| {
+        s.verify_password(&password)
+            .map_err(|_| "Master password is incorrect.".to_string())?;
+        biometric::enable(&path, s)
+    })
+}
+
+#[tauri::command(async)]
+fn biometric_disable(state: tauri::State<'_, AppState>) -> CmdResult<()> {
+    let _guard = state.lock_session()?;
+    biometric::disable(&state.path()?)
+}
+
+#[tauri::command(async)]
+fn vault_unlock_biometric(state: tauri::State<'_, AppState>) -> CmdResult<()> {
+    let path = state.path()?;
+    // The prompt can sit open for a while; do not hold the lock across it.
+    let envelope = storage::read_envelope(&path)?;
+    let session = biometric::unlock(&path, &envelope)?;
+    let mut guard = state.lock_session()?;
+    if guard.is_none() {
+        *guard = Some(session);
+    }
     Ok(())
 }
 
@@ -459,6 +511,7 @@ fn vault_import_backup(app: tauri::AppHandle, source: String) -> CmdResult<u64> 
     lock_now(&app)?;
     let state = app.state::<AppState>();
     let _guard = state.lock_session()?;
+    biometric::disable(&state.path()?)?;
     let envelope = storage::import_backup(&state.path()?, source.as_ref(), now_unix())?;
     Ok(envelope.revision)
 }
@@ -516,6 +569,10 @@ pub fn run() {
             vault_create,
             vault_unlock,
             vault_unlock_recovery,
+            vault_unlock_biometric,
+            biometric_status,
+            biometric_enable,
+            biometric_disable,
             vault_set_password,
             vault_new_recovery_code,
             recovery_code_save,

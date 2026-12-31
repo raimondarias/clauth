@@ -765,6 +765,7 @@ name = "clauth"
 version = "0.2.0"
 dependencies = [
  "arboard",
+ "clauth-biometric",
  "clauth-core",
  "serde",
  "serde_json",
@@ -775,6 +776,17 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "clauth-biometric"
+version = "0.2.0"
+dependencies = [
+ "chacha20poly1305",
+ "rand 0.8.8",
+ "sha2 0.10.9",
+ "windows",
  "zeroize",
 ]
 
