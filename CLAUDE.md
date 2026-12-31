@@ -2,8 +2,11 @@
 
 Encrypted password manager + TOTP authenticator. Rust core, Tauri 2
 shell, Vue 3 frontend. Desktop (Win/macOS/Linux) and mobile
-(Android/iOS) from one codebase. All UI text, code, docs and commits
-are in **English**.
+(Android/iOS) from one codebase. Code, docs and commits are in
+**English**. UI text goes through vue-i18n: English (`src/locales/en.json`)
+is the source, every other locale must have the same keys (`npm run
+check:locales`), and new backend error messages need an entry in
+`src/lib/errors.ts`.
 
 ## Layout
 
