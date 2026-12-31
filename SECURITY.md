@@ -62,6 +62,14 @@ bug and report it (see [Reporting](#reporting)).
   recovery code overwrites `.bak`; it does not rewrite `backups/` or
   backups you exported.
 
+## Readable exports
+
+PGP and CSV exports contain every secret and ask for the master password
+again. PGP files are sealed with a separate passphrase (AES-256, iterated
+SHA-256 S2K for GnuPG compatibility, which is far weaker against guessing
+than the vault's Argon2id, so choose a long one). CSV files are plaintext;
+the interface says so. Nothing is written unless the user picks the format.
+
 ## Google Drive backups (optional, desktop)
 
 - Off until the user signs in. It does not replace the master password.

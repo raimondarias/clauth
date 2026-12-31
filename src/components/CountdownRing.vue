@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-const props = withDefaults(defineProps<{ remaining: number; period: number; size?: number }>(), { size: 34 });
+const props = withDefaults(defineProps<{ remaining: number; period: number; size?: number }>(), { size: 40 });
 
 const LENGTH = 2 * Math.PI * 15;
 // Aim one second ahead and let the transition get there, so the ring never steps.
@@ -32,6 +32,8 @@ const urgent = computed(() => props.remaining <= 5);
         :style="{ transition: remaining >= period ? 'none' : 'stroke-dashoffset 1s linear, color 0.3s' }"
       />
     </svg>
-    <span class="absolute text-[10px] font-medium tabular-nums" :class="urgent ? 'text-amber2' : 'text-zinc-400'">{{ remaining }}</span>
+    <span class="absolute font-semibold tabular-nums" :class="urgent ? 'text-amber2' : 'text-zinc-100'" :style="{ fontSize: `${Math.round(size * 0.3)}px` }">
+      {{ remaining }}<span class="font-normal opacity-60">s</span>
+    </span>
   </span>
 </template>

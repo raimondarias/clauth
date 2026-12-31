@@ -569,6 +569,47 @@ fn vault_export_backup(state: tauri::State<'_, AppState>, destination: String) -
     storage::export_backup(&state.path()?, destination.as_ref())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ExportFormat {
+    Csv,
+    Pgp,
+}
+
+/// Writes every item, secrets included, in a form other apps can read. The
+/// master password is asked again so an unattended, unlocked app is not enough.
+#[tauri::command(async)]
+fn vault_export_plain(
+    state: tauri::State<'_, AppState>,
+    destination: String,
+    format: ExportFormat,
+    password: String,
+    passphrase: Option<String>,
+) -> CmdResult<()> {
+    let password = Zeroizing::new(password);
+    let passphrase = passphrase.map(Zeroizing::new);
+    let content = state.with_session(|s| {
+        s.verify_password(&password)
+            .map_err(|_| "Wrong master password.".to_string())?;
+        match format {
+            ExportFormat::Csv => Ok(clauth_core::export::to_csv(&s.data)),
+            ExportFormat::Pgp => {
+                let passphrase = passphrase
+                    .as_ref()
+                    .filter(|p| p.chars().count() >= MIN_MASTER_PASSWORD_LENGTH)
+                    .ok_or_else(|| {
+                        format!("Use at least {MIN_MASTER_PASSWORD_LENGTH} characters for the passphrase.")
+                    })?;
+                clauth_core::export::to_pgp(&s.data, passphrase)
+                    .map(Zeroizing::new)
+                    .map_err(map_err)
+            }
+        }
+    })?;
+    storage::write_atomic(destination.as_ref(), content.as_bytes())
+        .map_err(|e| format!("could not write the export: {e}"))
+}
+
 /// Replaces the local vault with an encrypted backup file. The vault being
 /// replaced is preserved under `backups/`. The user still needs the master
 /// password (or recovery code) of the imported vault to unlock it.
@@ -714,6 +755,7 @@ pub fn run() {
             import_file,
             import_totp_text_cmd,
             vault_export_backup,
+            vault_export_plain,
             vault_import_backup,
             app_info,
         ])

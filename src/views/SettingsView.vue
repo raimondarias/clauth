@@ -25,6 +25,7 @@ import Modal from "@/components/Modal.vue";
 import Switch from "@/components/Switch.vue";
 import AutoBackupRow from "@/components/AutoBackupRow.vue";
 import GoogleDriveRow from "@/components/GoogleDriveRow.vue";
+import ExportModal from "@/components/ExportModal.vue";
 import ExtensionSettings from "@/components/ExtensionSettings.vue";
 import { isMobile } from "@/lib/api";
 import { SHORTCUTS } from "@/lib/shortcuts";
@@ -44,6 +45,7 @@ const biometricError = ref("");
 const recoveryPassword = ref("");
 const recoveryError = ref("");
 const confirmImport = ref(false);
+const exportOpen = ref(false);
 const shortcutsOpen = ref(false);
 
 const lockChoices = [
@@ -279,11 +281,11 @@ async function onLock() {
             </span>
             <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
           </button>
-          <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="onExport">
+          <button type="button" class="row cursor-pointer -outline-offset-2 hover:bg-panel-2" @click="exportOpen = true">
             <span class="row-icon"><Download class="h-4.5 w-4.5" /></span>
             <span class="min-w-0 flex-1">
-              <span class="block text-[15px] text-zinc-100">Save a backup</span>
-              <span class="block text-[13px] text-zinc-500">A locked file, safe to keep in Drive or iCloud</span>
+              <span class="block text-[15px] text-zinc-100">Export or back up</span>
+              <span class="block text-[13px] text-zinc-500">A locked backup, or a file for another app</span>
             </span>
             <ChevronRight class="h-4.5 w-4.5 shrink-0 text-zinc-600" />
           </button>
@@ -322,6 +324,8 @@ async function onLock() {
 
       <p class="text-center text-xs text-zinc-600">Everything is encrypted on this device.</p>
     </div>
+
+    <ExportModal v-if="exportOpen" :backup="onExport" @close="exportOpen = false" />
 
     <Modal v-if="dialog === 'password'" title="Change password" @close="closeDialog">
       <div class="overflow-y-auto px-5 pt-2 pb-6 sm:px-6">

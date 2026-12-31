@@ -13,6 +13,7 @@
 
 pub mod crypto;
 pub mod error;
+pub mod export;
 pub mod generator;
 pub mod health;
 pub mod import;

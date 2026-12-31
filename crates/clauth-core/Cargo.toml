@@ -23,6 +23,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # Used ONLY to decrypt Proton Pass PGP-encrypted ZIP exports (symmetric
 # passphrase encryption). rPGP 0.10 has no feature gates; default set only.
 pgp = "0.23"
+# The random number traits `pgp` expects.
+rand_pgp = { package = "rand", version = "0.10" }
 
 [lints]
 workspace = true

@@ -196,7 +196,8 @@ export async function tauriReveal(id: string): Promise<RevealResult> {
 }
 
 export async function tauriTotpNow(id: string): Promise<TotpNow> {
-  return invoke<TotpNow>("totp_now", { id });
+  const { remaining_secs, ...rest } = await invoke<Omit<TotpNow, "remainingSecs"> & { remaining_secs: number }>("totp_now", { id });
+  return { ...rest, remainingSecs: remaining_secs };
 }
 
 export async function tauriParseOtpauth(uri: string): Promise<TotpConfig> {
@@ -303,6 +304,17 @@ export async function tauriGoogleRestoreList(): Promise<DriveRestoreList> {
 
 export async function tauriGoogleRestore(id: string): Promise<void> {
   await invoke("google_restore", { id });
+}
+
+export type ExportFormat = "csv" | "pgp";
+
+export async function tauriExportPlain(args: {
+  destination: string;
+  format: ExportFormat;
+  password: string;
+  passphrase: string | null;
+}): Promise<void> {
+  await invoke("vault_export_plain", args);
 }
 
 export async function tauriSetCloseToTray(enabled: boolean): Promise<void> {

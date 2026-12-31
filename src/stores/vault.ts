@@ -4,11 +4,13 @@ import {
   isTauri,
   tauriAutoBackupSet,
   isMobile,
+  tauriExportPlain,
   tauriGoogle,
   tauriGoogleCancel,
   tauriGoogleRestore,
   tauriGoogleRestoreList,
   type GoogleAction,
+  type ExportFormat,
   tauriAutoBackupStatus,
   tauriBiometricDisable,
   tauriBiometricEnable,
@@ -617,6 +619,21 @@ export const useVaultStore = defineStore("vault", () => {
     return false;
   }
 
+  /** Readable export for other apps. Resolves to false if the user cancels. */
+  async function exportPlain(format: ExportFormat, password: string, passphrase: string | null): Promise<boolean> {
+    if (mode !== "tauri") throw new Error("Export is available in the desktop/mobile app");
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const extension = format === "csv" ? "csv" : "pgp";
+    const destination = await save({
+      title: "Export your items",
+      defaultPath: format === "csv" ? "clauth-export.csv" : "clauth-export.csv.pgp",
+      filters: [{ name: format.toUpperCase(), extensions: [extension] }],
+    });
+    if (!destination) return false;
+    await tauriExportPlain({ destination, format, password, passphrase });
+    return true;
+  }
+
   /** Google Drive backups exist only in the desktop app. */
   async function google(action: GoogleAction): Promise<GoogleStatus> {
     if (mode === "tauri" && !isMobile) return tauriGoogle(action);
@@ -717,6 +734,7 @@ export const useVaultStore = defineStore("vault", () => {
     autoBackupStatus,
     setAutoBackup,
     google,
+    exportPlain,
     cancelGoogleSignIn,
     listDriveBackups,
     restoreDriveBackup,

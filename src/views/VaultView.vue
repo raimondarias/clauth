@@ -40,7 +40,7 @@ const settings = useSettingsStore();
 const selectedId = ref<string | null>(null);
 /** Secrets of the selected item only, and which of them are on screen. */
 const secrets = ref<(RevealResult & { id: string }) | null>(null);
-const shown = ref({ password: false, cardNumber: false, cardCvc: false });
+const shown = ref({ password: false, cardNumber: false, cardCvc: false, totp: false });
 const listEl = ref<HTMLElement | null>(null);
 const totpDisplay = ref<{ code: string; remainingSecs: number; period: number } | null>(null);
 const purgeTarget = ref<VaultItem | null>(null);
@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
 // selected: keeping them longer would show or copy a stale password.
 watch(selected, () => {
   secrets.value = null;
-  shown.value = { password: false, cardNumber: false, cardCvc: false };
+  shown.value = { password: false, cardNumber: false, cardCvc: false, totp: false };
   purgeTarget.value = null;
   void refreshTotp();
 });
@@ -162,7 +162,7 @@ async function loadSecrets(item: VaultItem): Promise<RevealResult | null> {
   }
 }
 
-async function toggleReveal(field: keyof typeof shown.value) {
+async function toggleReveal(field: "password" | "cardNumber" | "cardCvc") {
   const item = selected.value;
   if (!item) return;
   if (!shown.value[field] && !(await loadSecrets(item))) return;
@@ -352,24 +352,6 @@ async function onEmptyTrash() {
           </button>
         </div>
 
-        <!-- One-time code -->
-        <button
-          v-if="selected.hasTotp || selected.kind === 'totp'"
-          type="button"
-          class="lift panel mt-6 flex w-full items-center gap-4 px-5 py-4 text-left"
-          title="Copy code"
-          @click="totpDisplay && runCopy('code', () => copyText(totpDisplay!.code, 'Code copied'))"
-        >
-          <span class="min-w-0 flex-1">
-            <span class="block text-xs" :class="codeCopied ? 'text-mint' : 'text-zinc-500'">{{ codeCopied ? "Copied" : "2FA code" }}</span>
-            <span class="totp-digit mt-0.5 block font-mono text-3xl font-semibold text-zinc-50">
-              {{ totpDisplay ? formatCode(totpDisplay.code) : "••• •••" }}
-            </span>
-          </span>
-          <CountdownRing v-if="totpDisplay" :remaining="totpDisplay.remainingSecs" :period="totpDisplay.period" />
-          <CopyGlyph :copied="!!codeCopied" class="text-zinc-500" />
-        </button>
-
         <!-- Fields -->
         <div
           v-if="selected.username || selected.url || selected.kind === 'card' || (selected.hasPassword && selected.kind === 'login')"
@@ -437,6 +419,24 @@ async function onEmptyTrash() {
           <GroupMenu v-if="!selected.deletedAt" :item="selected" />
           <span v-else-if="selected.folder" class="rounded-lg bg-panel-2 px-2.5 py-1 text-xs text-zinc-300">{{ selected.folder }}</span>
           <span v-for="t in selected.tags" :key="t" class="rounded-lg bg-accent-soft px-2.5 py-1 text-xs text-accent-2">#{{ t }}</span>
+        </div>
+
+        <!-- One-time code, hidden until asked for; copying does not reveal it -->
+        <div v-if="selected.hasTotp || selected.kind === 'totp'" class="panel mt-4 flex items-center gap-3 px-5 py-4">
+          <div class="min-w-0 flex-1">
+            <p class="text-xs" :class="codeCopied ? 'text-mint' : 'text-zinc-500'">{{ codeCopied ? "Copied" : "2FA code" }}</p>
+            <p class="totp-digit mt-0.5 font-mono text-3xl font-semibold text-zinc-50">
+              {{ shown.totp && totpDisplay ? formatCode(totpDisplay.code) : "••• •••" }}
+            </p>
+          </div>
+          <CountdownRing v-if="totpDisplay" :remaining="totpDisplay.remainingSecs" :period="totpDisplay.period" :size="44" />
+          <button class="icon-btn" :title="shown.totp ? 'Hide code' : 'Show code'" @click="shown.totp = !shown.totp">
+            <EyeOff v-if="shown.totp" class="h-4 w-4" />
+            <Eye v-else class="h-4 w-4" />
+          </button>
+          <button class="icon-btn" title="Copy code" @click="totpDisplay && runCopy('code', () => copyText(totpDisplay!.code, 'Code copied'))">
+            <CopyGlyph :copied="!!codeCopied" />
+          </button>
         </div>
 
         <div class="mt-8 flex flex-wrap items-center justify-between gap-2">
